@@ -3,6 +3,7 @@ import Reveal from '../components/Reveal.jsx';
 import Heading from '../components/Heading.jsx';
 import { WaveEdge } from '../components/Waves.jsx';
 import { gsap, MOTION_MQ, useScrollScene } from '../lib/motion.js';
+import { STATIC } from '../lib/mode.js';
 import SceneBoundary from '../components/SceneBoundary.jsx';
 import { drawMockQR } from '../lib/mockQR.js';
 import { hasWebGL, useFontsReady, useInView, useReducedMotion } from '../hooks/index.js';
@@ -29,7 +30,7 @@ function Showcase() {
   const [ref, inView] = useInView({ rootMargin: '200px' });
   const [seen, setSeen] = useState(false);
   const [product, setProduct] = useState('liquid');
-  const [failed, setFailed] = useState(() => !hasWebGL());
+  const [failed, setFailed] = useState(() => STATIC || !hasWebGL()); // the static page shows the photo instead
   useEffect(() => { if (inView) setSeen(true); }, [inView]);
   // Build the viewer in a quiet moment after the hero has loaded, so scrolling down to it does not stall
   useEffect(() => {

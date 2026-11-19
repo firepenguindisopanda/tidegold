@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { onReducedChange, prefersReduced } from '../lib/mode.js';
 
-const reduceMQ = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-
+// True with the operating system's reduce-motion setting, and always on the static version of the page
 export function useReducedMotion() {
+  return useSyncExternalStore(onReducedChange, prefersReduced, () => false);
+}
+
+export function useMediaQuery(query) {
   return useSyncExternalStore(
-    (cb) => { reduceMQ?.addEventListener('change', cb); return () => reduceMQ?.removeEventListener('change', cb); },
-    () => !!reduceMQ?.matches,
+    (cb) => { const mq = window.matchMedia(query); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb); },
+    () => window.matchMedia(query).matches,
     () => false
   );
 }

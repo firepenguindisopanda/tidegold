@@ -92,6 +92,38 @@ export function Risks() {
   );
 }
 
+// The supporting detail behind the story chapters
+export function Background() {
+  return (
+    <section className="section section--deep" id="background">
+      <WaveEdge deep />
+      <div className="wrap">
+        <Reveal as="p" className="eyebrow">07 · Background</Reveal>
+        <Heading>Behind the story</Heading>
+        <div className="notes">
+          <Reveal as="article" className="note-card" data-glow>
+            <span className="big-num">2011</span>
+            <p>Since 2011, large sargassum blooms have drifted across the Atlantic onto Caribbean shores. In Trinidad it lands mostly on the east coast; in Tobago the whole island is exposed. Even Store Bay, rarely affected before, has been inundated in the last two years.</p>
+          </Reveal>
+          <Reveal as="article" className="note-card note-card--gold" delay={90} data-glow>
+            <h3>Clean-up today is ad hoc.</h3>
+            <p>A national task force found no budget set aside for it. In Tobago, the THA clears beaches with its own staff and URP workers, while hotels pay for their own: the president of the Tobago Hotel and Tourism Association reported spending over a quarter of a million dollars clearing Blue Waters Inn. The collected seaweed is usually dumped.</p>
+          </Reveal>
+          <Reveal as="article" className="note-card" data-glow>
+            <h3>Not the first, and not alone.</h3>
+            <p>Caribbean Chemicals has piloted a sargassum liquid biostimulant, Spargassum makes sargassum skincare in Tobago, and UWI is building a free early-warning app. We see them as possible partners. Our difference is the connected model: acting on early warnings, paid clearing contracts, tested products and QR traceability.</p>
+          </Reveal>
+          <Reveal as="article" className="note-card" delay={90} data-glow>
+            <h3>Tools, not hype</h3>
+            <p>The technology is deliberately simple: satellite alerts and drone checks tell us where to send people, a dashboard plans crews, low-cost sensors watch temperature and moisture in the dryer and compost, and QR codes link each batch to its lab results. We don’t claim to predict exact landing spots. Technology supports the people doing the work.</p>
+          </Reveal>
+        </div>
+        <p className="source">Sources: Gittens (2026), UWI Today; Trinidad Guardian (2025a, 2025b, 2026a).</p>
+      </div>
+    </section>
+  );
+}
+
 export function Close() {
   return (
     <section className="close" id="close">

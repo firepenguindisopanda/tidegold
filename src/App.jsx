@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import Hero from './sections/Hero.jsx';
-import { Problem, Model, Process } from './sections/Story.jsx';
+import StoryStage, { goToChapter } from './sections/StoryStage.jsx';
 import Products from './sections/Products.jsx';
-import { Market, Risks, Close, Footer } from './sections/Closing.jsx';
+import { Market, Risks, Background, Close, Footer } from './sections/Closing.jsx';
 import Loader from './components/Loader.jsx';
 import Marquee from './components/Marquee.jsx';
 import { useReducedMotion } from './hooks/index.js';
 import { gsap, ScrollTrigger } from './lib/motion.js';
+import { REASON, STATIC, setMotion } from './lib/mode.js';
 
 function Nav() {
   const [solid, setSolid] = useState(false);
@@ -27,13 +27,19 @@ function Nav() {
   // highlight the link of the section that is crossing the middle of the screen
   useEffect(() => {
     if (!('IntersectionObserver' in window)) return undefined;
+    const staged = () => document.documentElement.classList.contains('tg-stage-on');
     const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) setCurrent(e.target.id); });
+      entries.forEach((e) => {
+        // on the pinned stage every chapter sits on screen at once, so the stage reports its own (below)
+        if (e.isIntersecting && !(staged() && e.target.closest('.stage'))) setCurrent(e.target.id);
+      });
     }, { rootMargin: '-50% 0px -50% 0px' });
-    document.querySelectorAll('main > section[id]').forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    document.querySelectorAll('main > section[id], main .chapter[id]').forEach((el) => io.observe(el));
+    const onChapter = (e) => setCurrent(e.detail);
+    window.addEventListener('tg:chapter', onChapter);
+    return () => { io.disconnect(); window.removeEventListener('tg:chapter', onChapter); };
   }, []);
-  const link = (id, label) => <a href={`#${id}`} aria-current={current === id ? 'true' : undefined}>{label}</a>;
+  const link = (id, label) => <a href={`#${id}`} onClick={(e) => goToChapter(e, id)} aria-current={current === id ? 'true' : undefined}>{label}</a>;
   return (
     <header className={`nav ${solid ? 'is-solid' : ''}`}>
       <a className="nav__brand" href="#top" aria-label="TideGold Bioproducts, back to top">
@@ -53,6 +59,9 @@ function Nav() {
         {link('risks', 'Risks')}
       </nav>
       <span className="nav__tag">Proposed business</span>
+      <button type="button" className="nav__motion" aria-pressed={!STATIC} onClick={() => setMotion(STATIC)} title={STATIC ? 'Switch on the 3D and scroll animation' : 'Switch to the static version of this page'}>
+        <i aria-hidden="true" />Motion<span className="sr-only">: {STATIC ? 'off' : 'on'}</span>
+      </button>
       <span className="nav__progress" ref={bar} aria-hidden="true" />
     </header>
   );
@@ -92,6 +101,19 @@ function usePointerPolish(reduced) {
   }, [reduced]);
 }
 
+// Shown when the page chose the static version by itself, so the visitor knows there is more and can ask for it
+function StaticNotice() {
+  const [shown, setShown] = useState(true);
+  if (!shown) return null;
+  return (
+    <div className="notice" role="status">
+      <p>{REASON === 'slow' ? 'The animated version was running slowly here, so this is the static version.' : 'This device may struggle with the animated version, so this is the static version.'}</p>
+      <button type="button" className="notice__go" onClick={() => setMotion(true)}>Turn motion on</button>
+      <button type="button" className="notice__x" onClick={() => setShown(false)} aria-label="Dismiss">×</button>
+    </div>
+  );
+}
+
 export default function App() {
   const reduced = useReducedMotion();
   const [heroReady, setHeroReady] = useState(false);
@@ -105,12 +127,12 @@ export default function App() {
   useEffect(() => {
     if (reduced || !opened) return undefined;
     const lenis = new Lenis({ anchors: true, lerp: 0.1 });
-    if (import.meta.env.DEV) window.__lenis = lenis; // handy when testing scroll positions
+    window.__lenis = lenis; // the header links use it to glide to a chapter
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (time) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
-    return () => { gsap.ticker.remove(tick); lenis.destroy(); };
+    return () => { gsap.ticker.remove(tick); lenis.destroy(); delete window.__lenis; };
   }, [reduced, opened]);
 
   // Scroll animations measure the page; measure again whenever its height changes (images, fonts, 3D loading)
@@ -128,18 +150,17 @@ export default function App() {
       <a className="skip" href="#problem">Skip to content</a>
       <Nav />
       <main>
-        <Hero opened={opened} onSettled={() => setHeroReady(true)} />
-        <Problem />
+        <StoryStage opened={opened} onSettled={() => setHeroReady(true)} />
         <Marquee items={['Paid to clear', 'Paid to sell']} />
-        <Model />
-        <Process />
-        <Marquee items={['Every batch tested', 'Every bottle traceable']} />
         <Products />
+        <Marquee wave items={['Every batch tested', 'Every bottle traceable']} />
         <Market />
         <Risks />
+        <Background />
         <Close />
       </main>
       <Footer />
+      {STATIC && (REASON === 'slow' || REASON === 'device') && <StaticNotice />}
     </>
   );
 }

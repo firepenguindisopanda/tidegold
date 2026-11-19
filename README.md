@@ -21,14 +21,16 @@ To make a folder you can upload to any static host, run `npm run build`. The sit
 
 Built with Vite, React 19, Three.js and React Three Fiber (with drei and postprocessing), plus Lenis for smooth scrolling and GSAP (ScrollTrigger and SplitText) for the scroll sequences.
 
-- `src/sections/`: the page content. `Hero.jsx` is the scroll-driven 3D stage, `Story.jsx` holds the problem, the paid-twice model and the six steps (each a pinned scroll sequence), `Products.jsx` holds the product viewer, the Liquid and Soil comparison and the mock QR batch card, and `Closing.jsx` holds the customers-and-numbers grid, the stacked risks, the close and the sources.
+- `src/sections/`: the page content. `StoryStage.jsx` is the story: the hero, the problem, the paid-twice model, the six steps and the tested-and-traceable close, played on one pinned 3D screen (see "The story stage" below). `Products.jsx` holds the product viewer, the Liquid and Soil comparison and the mock QR batch card. `Closing.jsx` holds the customers-and-numbers grid, the stacked risks, the background notes, the close and the sources.
 - `src/components/`: shared pieces. `Waves.jsx` draws the wave edge between sections and the animated tide band (with sargassum under the hero, clear water at the close). `Icon.jsx` holds the line icons. `Reveal.jsx` and `CountUp.jsx` handle scroll-in motion, `Heading.jsx` reveals headings line by line, `Loader.jsx` is the opening curtain and `Marquee.jsx` is the band of drifting words.
-- `src/lib/motion.js`: GSAP set-up and the `PIN_MQ` screen-size rule for the pinned sequences.
+- `src/lib/motion.js`: GSAP set-up and `STAGE_MQ`, the screen-size rule for the story stage.
+- `src/lib/mode.js`: chooses the full or the static version of the page (see "Static version" below).
+- `src/lib/heroScroll.js`: the scroll position shared between the page and the 3D scene, and the curves that say how the scene changes along the story.
 - `src/three/`: the 3D.
   - `geometry.js`: the sandstone slab, modelled in code, plus code-built versions of the bottle, soil bag and sargassum sprig, used only if the generated models below fail to load.
   - `models.js`: loads the AI-generated bottle, soil bag and sprig from `public/models/` and paints the site's own bag artwork onto the generated bag shape.
   - `Products.jsx` and `Stage.jsx`: materials, studio lighting, reflective water and gold dust.
-  - `HeroScene.jsx`: the camera moves for the three scroll stages, drag to turn, and the quality levels.
+  - `HeroScene.jsx`: one camera pose per story chapter, the sargassum that drifts in and out, the dawn-to-noon lighting, drag to turn, and the quality levels.
   - `ProductViewer.jsx`: the single-product viewer in the Products section.
 - `src/lib/textures.js`: the bottle label, the bag artwork and the backdrop, drawn on canvas in the browser. Change label wording here.
 - `public/textures/`: the sandstone, crumpled-paper and water-ripple textures as image files (see "Baked textures" below).
@@ -68,15 +70,26 @@ The hero records timing marks (`tg:fonts-ready`, `tg:canvas-created`, `tg:frame-
 
 Content follows the group's BMC report draft, the v2 deck and the v3 video script. Every figure is labelled as a draft estimate. The products are shown as concept mockups, not as certified, organic or proven products. The page notes that they are not for root vegetables until trials show they are safe. The QR card and the QR on the bottle's back label are mock-ups with example values, not real codes or test data. If the report changes, update the text in `src/sections/` to match.
 
-## Scroll sequences
+## The story stage
 
-On screens at least 961 px wide and 680 px tall, three sections pin to the screen and play as you scroll: the clock runs from 6:00 to noon while the seaweed tide rises (Problem), the two income cards slide together (Paid twice), and the six steps slide sideways (How it works). On phones, short windows and with *reduce motion* switched on, the same content is laid out as ordinary sections. The rule lives in two places that must match: `PIN_MQ` in `src/lib/motion.js` and the "Pinned sequences" media query in `src/styles.css`.
+On screens at least 961 px wide and 600 px tall, the story is one pinned screen. Scrolling moves through eight chapters, and the 3D scene changes with them: the products sink away, sargassum drifts in while a clock runs from 6:00 to noon, the camera closes in on one sprig, the products rise back for "paid twice", and the camera ends on the back of the bottle. The page's main message is the fifth chapter: "One resource. Paid twice."
 
-The opening curtain waits for the 3D hero (at most 8 seconds), then lifts. It is skipped with *reduce motion*.
+- The chapters and how much scrolling each gets are listed in `CHAPTERS` at the top of `src/sections/StoryStage.jsx`. The camera poses in `src/three/HeroScene.jsx` (`POSES`) are in the same order. If the spans change, update the stage height in `src/styles.css` (`.tg-stage-on .stage`).
+- On phones, short windows and with *reduce motion*, the same chapters are ordinary blocks down the page under a one-screen hero.
+
+The opening curtain waits for the 3D hero (at most 8 seconds), then lifts.
+
+## Static version
+
+The static version has the same content with no 3D, no opening curtain and no scroll effects; the product photo stands in for the 3D. It is used when:
+
+- the visitor switches **Motion** off in the header (remembered on that device), or the address ends in `?static=1` (`?static=0` forces the full version);
+- the device has no graphics card the browser can use, or the browser asks to save data;
+- the 3D cannot hold about 25 frames a second at its lowest quality. The page then reloads as static and says so, with a button to turn motion back on.
 
 ## Motion
 
-With *reduce motion* switched on in the operating system, the opening curtain, pinned sequences, heading reveals, smooth scrolling, idle camera movement, water, dust and count-ups switch off, and the 3D jumps between stages instead of animating.
+With *reduce motion* switched on in the operating system, the opening curtain, the story stage, heading reveals, smooth scrolling, idle camera movement, water, dust and count-ups switch off, and the 3D jumps between stages instead of animating.
 
 ## Working on this repo
 

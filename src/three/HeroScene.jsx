@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import { EffectComposer, N8AO, Bloom, Vignette, ToneMapping, SMAA } from '@react-three/postprocessing';
@@ -8,18 +8,33 @@ import { assets } from './assets.js';
 import { Bottle, SoilBag, Sprig } from './Products.jsx';
 import { StudioLight, StoneSlab, Water, Motes } from './Stage.jsx';
 import { lowPower } from '../lib/dims.js';
-import { heroScroll } from '../lib/heroScroll.js';
-import { clamp, lerp, smooth, smoothstep } from '../lib/noise.js';
+import { goldAt, heroScroll, invadeAt, lightAt, productsAt } from '../lib/heroScroll.js';
+import { fallBackToStatic } from '../lib/mode.js';
+import { clamp, lerp, rng, smooth, smoothstep } from '../lib/noise.js';
 
 
 const BOTTLE_POS = [-1.02, 0, 0.42];
 const BAG_POS = [0.55, 0, -0.12];
 
-// One camera pose per story beat. The camera always frames a box (halfW x halfH) around the target,
-// so the same poses work on wide screens and phones.
+// One camera pose per chapter of the story (same order as CHAPTERS in sections/StoryStage.jsx).
+// The camera always frames a box (halfW x halfH) around the target, so the same poses work on any screen shape.
+const SPRIG_POS = [1.45, 0, 1.0];
 const POSES = [
+  // 0 hero: both products on the stone
   { tx: 0.12, ty: 1.06, tz: 0, az: -0.2, el: 0.1, halfW: 2.0, halfH: 1.5, spin: -0.16, bagSpin: -0.14 },
+  // 1 the 6 a.m. clock: pulled back and low over the water as the seaweed drifts in
+  { tx: 0.1, ty: 0.55, tz: 0, az: 0.28, el: 0.05, halfW: 3.3, halfH: 1.9, spin: -0.16, bagSpin: -0.14 },
+  // 2 the three harms: looking down on the bare stone ringed by sargassum
+  { tx: 0.3, ty: 0.05, tz: 0.7, az: -0.42, el: 0.44, halfW: 3.5, halfH: 2.0, spin: 0.2, bagSpin: 0 },
+  // 3 the idea: close on the sprig lying on the stone
+  { tx: SPRIG_POS[0] - 0.1, ty: 0.1, tz: SPRIG_POS[2], az: 0.4, el: 0.34, halfW: 0.95, halfH: 0.62, spin: 0.9, bagSpin: 0.5 },
+  // 4 paid twice: the two products, risen out of the seaweed
   { tx: 0.1, ty: 1.02, tz: 0, az: 0.5, el: 0.2, halfW: 2.05, halfH: 1.5, spin: 0.55, bagSpin: 0.18 },
+  // 5 the one-line summary: square-on and low, the hero shot
+  { tx: 0.12, ty: 1.0, tz: 0, az: 0.02, el: 0.03, halfW: 2.3, halfH: 1.55, spin: 0.05, bagSpin: -0.04 },
+  // 6 the six steps: a slow orbit starts here
+  { tx: 0.1, ty: 1.0, tz: 0, az: -0.75, el: 0.17, halfW: 2.25, halfH: 1.5, spin: 0.3, bagSpin: -0.2 },
+  // 7 tested and traceable: the back of the bottle
   { tx: BOTTLE_POS[0], ty: 0.92, tz: BOTTLE_POS[2], az: -0.3, el: 0.07, halfW: 0.7, halfH: 1.06, spin: Math.PI - 0.3, bagSpin: -0.12 },
 ];
 
@@ -89,8 +104,9 @@ function Rig({ reduced, onReady }) {
   useFrame((state, delta) => {
     const s = st.current;
     const dt = Math.min(delta, 0.05);
-    const target = reduced ? heroScroll.beat : heroScroll.progress * (POSES.length - 1);
+    const target = reduced ? 0 : heroScroll.s;
     s.s = reduced ? target : s.s + (target - s.s) * (1 - Math.exp(-dt * 4.5));
+    heroScroll.live = s.s; // the rest of the scene (seaweed, light, dust) follows the same smoothed position
     const P = poseAt(s.s, s.pose);
     const t = reduced ? 0 : state.clock.elapsedTime;
 
@@ -111,7 +127,9 @@ function Rig({ reduced, onReady }) {
     const dist = Math.max(P.halfW / (fracW * tanV * aspect), P.halfH / (fracH * tanV)) * (1 + back * 0.55);
 
     const hero = 1 - smooth(clamp(s.s, 0, 1));
-    const az = P.az + s.px * 0.16 + Math.sin(t * 0.22) * 0.05 * hero - back * 0.55;
+    // during the six steps the camera keeps circling slowly, easing out as it leaves for the bottle close-up
+    const orbit = heroScroll.beat === 6 && !reduced ? 0.85 * heroScroll.local * (1 - smooth(clamp(s.s - 6, 0, 1))) : 0;
+    const az = P.az + orbit + s.px * 0.16 + Math.sin(t * 0.22) * 0.05 * hero - back * 0.55;
     const el = P.el - s.py * 0.07 + Math.sin(t * 0.17 + 1) * 0.012;
     camera.position.set(
       P.tx + dist * Math.sin(az) * Math.cos(el),
@@ -121,8 +139,16 @@ function Rig({ reduced, onReady }) {
     look.current.set(P.tx, P.ty, P.tz);
     camera.lookAt(look.current);
 
-    if (bottle.current) bottle.current.rotation.y = P.spin + s.drag;
-    if (bag.current) bag.current.rotation.y = P.bagSpin + s.drag * 0.35;
+    // The products sink away while the story shows the problem, then rise back, turning, for "paid twice"
+    const shown = productsAt(s.s);
+    const grow = shown * shown * (3 - 2 * shown);
+    [[bottle.current, P.spin + s.drag, 2.6], [bag.current, P.bagSpin + s.drag * 0.35, -1.9]].forEach(([obj, turn, twirl]) => {
+      if (!obj) return;
+      obj.visible = shown > 0.01;
+      obj.scale.setScalar(Math.max(0.001, grow));
+      obj.position.y = -(1 - grow) * 0.35;
+      obj.rotation.y = turn + (1 - grow) * twirl;
+    });
 
     if (s.frames < 2) { performance.mark(`tg:frame-${s.frames + 1}`); if (++s.frames === 2) onReady?.(); }
   });
@@ -156,11 +182,79 @@ function useScreenArea() {
 const ORDER = ['high', 'medium', 'low'];
 const forced = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('quality') : null;
 
-function Effects({ q }) {
+// Sargassum mats that drift in from open water while the story shows the problem, then drift away again
+function Invasion({ count }) {
+  const group = useRef();
+  const mats = useMemo(() => {
+    const rnd = rng(77);
+    return Array.from({ length: count }, (_, i) => {
+      const angle = -2.0 + (i / (count - 1)) * 4.0 + (rnd() - 0.5) * 0.3; // spread around the camera side of the stone
+      const near = 3.1 + rnd() * 3.2;
+      return { angle, near, far: near + 9 + rnd() * 5, turn: rnd() * 6.28, size: 1.5 + rnd() * 1.1, phase: rnd() * 6.28, lag: rnd() * 0.25 };
+    });
+  }, [count]);
+  useFrame((state) => {
+    if (!group.current) return;
+    const v = invadeAt(heroScroll.live);
+    group.current.visible = v > 0.002;
+    if (!group.current.visible) return;
+    const t = state.clock.elapsedTime;
+    group.current.children.forEach((obj, i) => {
+      const m = mats[i];
+      const r = lerp(m.far, m.near, smooth(clamp(v * (1 + m.lag) - m.lag * 0.5, 0, 1)));
+      obj.position.set(0.15 + r * Math.sin(m.angle), -0.735 + Math.sin(t * 0.7 + m.phase) * 0.012, 0.1 + r * Math.cos(m.angle));
+      obj.rotation.y = m.turn + Math.sin(t * 0.2 + m.phase) * 0.25;
+    });
+  });
+  return (
+    <group ref={group} visible={false}>
+      {mats.map((m, i) => <Sprig key={i} seed={1500 + i * 37} scale={m.size} />)}
+    </group>
+  );
+}
+
+// Dawn to noon and back to the studio look: scales the scene's lights along the story, and lifts the glow
+// when the gold dust swirls.
+function Mood({ bloom }) {
+  const { scene } = useThree();
+  const lights = useRef(null);
+  useFrame(() => {
+    if (!lights.current) {
+      const found = [];
+      scene.traverse((o) => { if (o.isLight) found.push([o, o.intensity]); });
+      if (!found.length) return;
+      lights.current = found;
+    }
+    const s = heroScroll.live;
+    const level = lightAt(s);
+    lights.current.forEach(([light, base]) => { light.intensity = base * level; });
+    scene.environmentIntensity = 1.1 * level;
+    if (bloom.current) bloom.current.intensity = 0.32 + 1.1 * goldAt(s);
+  });
+  return null;
+}
+
+// At the lowest quality level, if the picture still cannot hold about 25 frames a second for several
+// seconds, the page reloads as its static version.
+function SlowGuard() {
+  const run = useRef({ t: 0, frames: 0, bad: 0 });
+  useFrame((_, delta) => {
+    const r = run.current;
+    if (delta > 1) return; // the tab was in the background
+    r.t += delta; r.frames += 1;
+    if (r.t < 3) return;
+    r.bad = r.frames / r.t < 25 ? r.bad + 1 : 0;
+    r.t = 0; r.frames = 0;
+    if (r.bad >= 2) fallBackToStatic();
+  });
+  return null;
+}
+
+function Effects({ q, bloom }) {
   return (
     <EffectComposer multisampling={q.msaa}>
       {q.ao && <N8AO aoRadius={0.55} intensity={2.4} distanceFalloff={0.7} quality="medium" halfRes />}
-      <Bloom mipmapBlur intensity={0.32} luminanceThreshold={0.92} luminanceSmoothing={0.25} />
+      <Bloom ref={bloom} mipmapBlur intensity={0.32} luminanceThreshold={0.92} luminanceSmoothing={0.25} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <Vignette offset={0.22} darkness={0.6} />
       {!q.msaa && <SMAA />}
@@ -175,6 +269,7 @@ export default function HeroScene({ active, reduced, onReady, onError }) {
   const q = TIERS[tier];
   const maxDpr = Math.max(1, Math.sqrt(q.pixels / useScreenArea()));
   const ready = useRef(null);
+  const bloom = useRef(null);
   useEffect(() => () => clearTimeout(ready.current), []);
   const handleReady = () => {
     onReady?.();
@@ -218,13 +313,16 @@ export default function HeroScene({ active, reduced, onReady, onError }) {
       <StudioLight />
       <StoneSlab />
       <Rig reduced={reduced} onReady={handleReady} />
+      {!reduced && <Invasion count={lowPower ? 7 : 12} />}
+      {!reduced && <Mood bloom={bloom} />}
+      {watching && tier === 'low' && !forced && !reduced && <SlowGuard />}
       {/* sprigs lie flat: one on the stone as in the product photo, two adrift on the water */}
       <Sprig seed={1000} position={[1.45, 0, 1.0]} rotation={[0, 0.25, 0]} scale={1.3} />
       <Sprig seed={1231} position={[4.6, -0.74, -2.4]} rotation={[0, 2.2, 0]} scale={1.7} />
       <Sprig seed={1385} position={[-6.6, -0.74, -5.2]} rotation={[0, -0.8, 0]} scale={1.5} />
       <Water animate={!reduced} reflect={q.reflect} />
       <Motes animate={!reduced} count={lowPower ? 160 : 320} />
-      <Effects q={q} />
+      <Effects q={q} bloom={bloom} />
     </Canvas>
   );
 }

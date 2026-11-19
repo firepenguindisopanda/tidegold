@@ -4,6 +4,10 @@ import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/dr
 import * as THREE from 'three';
 import { assets, useBakedTextures } from './assets.js';
 import { lowPower } from '../lib/dims.js';
+import { goldAt, heroScroll, invadeAt } from '../lib/heroScroll.js';
+
+const CLEAR_WATER = new THREE.Color('#04403c');
+const MURKY_WATER = new THREE.Color('#3b3413'); // sargassum-brown, while the mats are in
 
 // Studio lighting built from light panels (no HDR download needed):
 // a warm key from the upper left as in the product photo, a teal rim, and an amber glow.
@@ -49,13 +53,15 @@ export function StoneSlab(props) {
 // Dark water with slow ripples. With `reflect` set it mirrors the scene; otherwise it only reflects the lights.
 export function Water({ animate = true, reflect = 1024 }) {
   const normal = useBakedTextures().waterNormal;
+  const mesh = useRef();
   useFrame((_, dt) => {
     if (!animate) return;
+    mesh.current?.material.color.lerpColors(CLEAR_WATER, MURKY_WATER, invadeAt(heroScroll.live) * 0.75);
     normal.offset.x += dt * 0.012;
     normal.offset.y += dt * 0.02;
   });
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={-0.74}>
+    <mesh ref={mesh} rotation-x={-Math.PI / 2} position-y={-0.74}>
       <planeGeometry args={[70, 70]} />
       {reflect ? (
         <MeshReflectorMaterial
@@ -97,8 +103,13 @@ export function Motes({ count = 320, animate = true }) {
     if (!animate || !ref.current) return;
     const attr = ref.current.geometry.attributes.position;
     const a = attr.array, t = state.clock.elapsedTime;
+    // the dust swirls up faster and brighter at the story's two "gold" moments
+    const gold = goldAt(heroScroll.live);
+    ref.current.material.size = 0.055 * (1 + gold * 1.3);
+    ref.current.material.opacity = 0.75 + gold * 0.25;
+    const lift = 1 + gold * 7;
     for (let i = 0; i < count; i++) {
-      a[i * 3 + 1] += dt * (0.04 + (i % 7) * 0.01);
+      a[i * 3 + 1] += dt * (0.04 + (i % 7) * 0.01) * lift;
       a[i * 3] += Math.sin(t * 0.3 + i) * dt * 0.02;
       if (a[i * 3 + 1] > 5.5) a[i * 3 + 1] = -0.5;
     }
