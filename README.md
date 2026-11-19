@@ -89,5 +89,4 @@ Two scripts rebuild those files from their sources, and only matter if you want 
   (committed). This includes `bag-photo.webp` and `bottle-photo.webp`, the bag front and bottle label
   taken from the product photo and painted onto the 3D shapes.
 - `npm run models` rebuilds `public/models` from the raw generator downloads in
-  `model-inputs/generated/*.glb`. Those raw files (about 46 MB) are **not** in the repo; ask whoever
-  generated them for a copy and put them in that folder before running the script.
+  `model-inputs/generated/*.glb` (committed, about 46 MB).
