@@ -10,22 +10,22 @@ const HeroScene = lazy(() => sceneCode);
 const BEATS = [
   {
     eyebrow: 'A proposed Trinidad & Tobago business',
-    title: <>Turning the tide <span className="gold">into gold.</span></>,
+    title: ['Turning the tide', <span className="gold">into gold.</span>],
     lede: 'TideGold Bioproducts would clear sargassum from beaches before it rots, then turn it into a plant tonic and a soil conditioner for local growers.',
   },
   {
     eyebrow: 'One coastal problem',
-    title: <>Paid to clear.<br /><span className="gold">Paid to sell.</span></>,
+    title: ['Paid to clear.', <span className="gold">Paid to sell.</span>],
     lede: 'Hotels and beach operators pay for planned clearing. The seaweed we collect becomes TideGold Liquid and TideGold Soil.',
   },
   {
     eyebrow: 'Tested and traceable',
-    title: <>Every batch tested.<br /><span className="gold">Every bottle traceable.</span></>,
+    title: ['Every batch tested.', <span className="gold">Every bottle traceable.</span>],
     lede: 'Each batch would be lab-tested for arsenic and heavy metals. A QR code shows the beach, the harvest date and the lab result.',
   },
 ];
 
-export default function Hero() {
+export default function Hero({ opened = true, onSettled }) {
   const reduced = useReducedMotion();
   const fontsReady = useFontsReady();
   const [stageRef, inView] = useInView();
@@ -52,6 +52,16 @@ export default function Hero() {
       window.removeEventListener('resize', onScroll);
     };
   }, [stageRef]);
+
+  // tell the page the hero has either drawn or given up, so the loading curtain can lift
+  useEffect(() => { if (ready || failed) onSettled?.(); }, [ready, failed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a page reloaded part-way down never draws the hero (it is off screen), so don't hold the curtain for it
+  useEffect(() => {
+    const t = setTimeout(() => { if (stageRef.current.getBoundingClientRect().bottom < 0) onSettled?.(); }, 600);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // the camera push-in and the headline start when the curtain lifts
+  useEffect(() => { heroScroll.opened = opened; }, [opened]);
 
   const show3D = !failed && fontsReady;
   useEffect(() => { if (fontsReady) performance.mark('tg:fonts-ready'); }, [fontsReady]);
@@ -89,9 +99,12 @@ export default function Hero() {
         {BEATS.map((b, i) => {
           const Title = i === 0 ? 'h1' : 'h2';
           return (
-            <div key={b.eyebrow} className={`beat ${beat === i ? 'is-active' : ''}`} aria-hidden={beat === i ? undefined : 'true'}>
+            <div key={b.eyebrow} className={`beat ${beat === i && opened ? 'is-active' : ''}`} aria-hidden={beat === i ? undefined : 'true'}>
               <p className="eyebrow">{b.eyebrow}</p>
-              <Title className={`display ${i ? 'display--md' : ''}`}>{b.title}</Title>
+              <Title className={`display ${i ? 'display--md' : ''}`}>
+                {/* each line rises out of its own mask */}
+                {b.title.map((line, k) => <span className="line" key={k}><span>{line}</span></span>)}
+              </Title>
               <p className="lede">{b.lede}</p>
               {i === 0 && (
                 <div className="cta-row">

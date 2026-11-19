@@ -35,7 +35,7 @@ function Rig({ reduced, onReady }) {
   const { camera, size, gl, invalidate } = useThree();
   const bottle = useRef();
   const bag = useRef();
-  const st = useRef({ s: 0, drag: 0, dragVel: 0, dragging: false, lastX: 0, px: 0, py: 0, tpx: 0, tpy: 0, frames: 0, pose: {} });
+  const st = useRef({ s: 0, drag: 0, dragVel: 0, dragging: false, lastX: 0, px: 0, py: 0, tpx: 0, tpy: 0, frames: 0, intro: reduced ? 1 : 0, pose: {} });
   const look = useRef(new THREE.Vector3());
 
   // Layout: on wide screens the products sit right of the copy; on phones they sit in the upper half.
@@ -104,10 +104,14 @@ function Rig({ reduced, onReady }) {
     const aspect = size.width / size.height;
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const fracW = lerp(0.9, 0.52, wide), fracH = lerp(0.5, 0.8, wide);
-    const dist = Math.max(P.halfW / (fracW * tanV * aspect), P.halfH / (fracH * tanV));
+    // opening move: the camera starts further back and off to one side, then pushes in once the curtain lifts
+    if (reduced) s.intro = 1;
+    else if (heroScroll.opened) s.intro += (1 - s.intro) * (1 - Math.exp(-dt * 1.7));
+    const back = 1 - s.intro;
+    const dist = Math.max(P.halfW / (fracW * tanV * aspect), P.halfH / (fracH * tanV)) * (1 + back * 0.55);
 
     const hero = 1 - smooth(clamp(s.s, 0, 1));
-    const az = P.az + s.px * 0.16 + Math.sin(t * 0.22) * 0.05 * hero;
+    const az = P.az + s.px * 0.16 + Math.sin(t * 0.22) * 0.05 * hero - back * 0.55;
     const el = P.el - s.py * 0.07 + Math.sin(t * 0.17 + 1) * 0.012;
     camera.position.set(
       P.tx + dist * Math.sin(az) * Math.cos(el),

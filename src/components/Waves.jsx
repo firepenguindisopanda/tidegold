@@ -28,6 +28,16 @@ export function WaveEdge({ deep = false }) {
   );
 }
 
+// A drifting wave crest that sits on top of a block of water (used by the opening curtain)
+const CREST = wave(30, 12, 2, 0, 2);
+export function Crest({ className = '' }) {
+  return (
+    <svg className={`crest ${className}`} viewBox={`0 0 ${W * 2} 60`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={fillPath(CREST, 61, 2)} />
+    </svg>
+  );
+}
+
 // Drifting clumps of sargassum: small blades and air bladders, placed with a fixed seed.
 function mats(seed, count) {
   const rnd = rng(seed);

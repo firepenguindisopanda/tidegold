@@ -19,10 +19,11 @@ To make a folder you can upload to any static host, run `npm run build`. The sit
 
 ## What's inside
 
-Built with Vite, React 19, Three.js and React Three Fiber (with drei and postprocessing), plus Lenis for smooth scrolling.
+Built with Vite, React 19, Three.js and React Three Fiber (with drei and postprocessing), plus Lenis for smooth scrolling and GSAP (ScrollTrigger and SplitText) for the scroll sequences.
 
-- `src/sections/`: the page content. `Hero.jsx` is the scroll-driven 3D stage, `Story.jsx` holds the problem, the paid-twice model and the six steps, `Products.jsx` holds the product viewer and the mock QR batch card, and `Closing.jsx` holds customers, numbers, risks, the close and the sources.
-- `src/components/`: shared pieces. `Waves.jsx` draws the wave edge between sections and the animated tide band (with sargassum under the hero, clear water at the close). `Icon.jsx` holds the line icons. `Reveal.jsx` and `CountUp.jsx` handle scroll-in motion.
+- `src/sections/`: the page content. `Hero.jsx` is the scroll-driven 3D stage, `Story.jsx` holds the problem, the paid-twice model and the six steps (each a pinned scroll sequence), `Products.jsx` holds the product viewer, the Liquid and Soil comparison and the mock QR batch card, and `Closing.jsx` holds the customers-and-numbers grid, the stacked risks, the close and the sources.
+- `src/components/`: shared pieces. `Waves.jsx` draws the wave edge between sections and the animated tide band (with sargassum under the hero, clear water at the close). `Icon.jsx` holds the line icons. `Reveal.jsx` and `CountUp.jsx` handle scroll-in motion, `Heading.jsx` reveals headings line by line, `Loader.jsx` is the opening curtain and `Marquee.jsx` is the band of drifting words.
+- `src/lib/motion.js`: GSAP set-up and the `PIN_MQ` screen-size rule for the pinned sequences.
 - `src/three/`: the 3D.
   - `geometry.js`: the sandstone slab, modelled in code, plus code-built versions of the bottle, soil bag and sargassum sprig, used only if the generated models below fail to load.
   - `models.js`: loads the AI-generated bottle, soil bag and sprig from `public/models/` and paints the site's own bag artwork onto the generated bag shape.
@@ -67,9 +68,15 @@ The hero records timing marks (`tg:fonts-ready`, `tg:canvas-created`, `tg:frame-
 
 Content follows the group's BMC report draft, the v2 deck and the v3 video script. Every figure is labelled as a draft estimate. The products are shown as concept mockups, not as certified, organic or proven products. The page notes that they are not for root vegetables until trials show they are safe. The QR card and the QR on the bottle's back label are mock-ups with example values, not real codes or test data. If the report changes, update the text in `src/sections/` to match.
 
+## Scroll sequences
+
+On screens at least 961 px wide and 680 px tall, three sections pin to the screen and play as you scroll: the clock runs from 6:00 to noon while the seaweed tide rises (Problem), the two income cards slide together (Paid twice), and the six steps slide sideways (How it works). On phones, short windows and with *reduce motion* switched on, the same content is laid out as ordinary sections. The rule lives in two places that must match: `PIN_MQ` in `src/lib/motion.js` and the "Pinned sequences" media query in `src/styles.css`.
+
+The opening curtain waits for the 3D hero (at most 8 seconds), then lifts. It is skipped with *reduce motion*.
+
 ## Motion
 
-With *reduce motion* switched on in the operating system, smooth scrolling, idle camera movement, water, dust and count-ups switch off, and the 3D jumps between stages instead of animating.
+With *reduce motion* switched on in the operating system, the opening curtain, pinned sequences, heading reveals, smooth scrolling, idle camera movement, water, dust and count-ups switch off, and the 3D jumps between stages instead of animating.
 
 ## Working on this repo
 

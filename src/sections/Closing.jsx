@@ -1,17 +1,19 @@
 import Reveal from '../components/Reveal.jsx';
+import Heading from '../components/Heading.jsx';
+import { useInView } from '../hooks/index.js';
 import CountUp from '../components/CountUp.jsx';
 import Icon from '../components/Icon.jsx';
 import { TideBand, WaveEdge } from '../components/Waves.jsx';
 
-export function Customers() {
+export function Market() {
   return (
     <section className="section section--deep" id="customers">
       <WaveEdge deep />
       <div className="wrap">
-        <Reveal as="p" className="eyebrow">05 · Customers</Reveal>
-        <Reveal as="h2" className="h2">Two customers, one resource</Reveal>
-        <div className="split">
-          <Reveal as="article" className="split__col">
+        <Reveal as="p" className="eyebrow">05 · Customers and numbers</Reveal>
+        <Heading>Two customers, one resource</Heading>
+        <div className="bento">
+          <Reveal as="article" className="tile tile--who" data-glow>
             <Icon name="hotel" className="icon icon--lg" />
             <h3>Beach-clearing clients</h3>
             <ul>
@@ -21,7 +23,7 @@ export function Customers() {
             </ul>
             <p className="want">Want fast, planned clearing, responsible disposal and a monthly impact report.</p>
           </Reveal>
-          <Reveal as="article" className="split__col" delay={120}>
+          <Reveal as="article" className="tile tile--who" delay={100} data-glow>
             <Icon name="sprout" className="icon icon--lg" />
             <h3>Product buyers</h3>
             <ul>
@@ -31,41 +33,25 @@ export function Customers() {
             </ul>
             <p className="want">Want a local option with test results they can check.</p>
           </Reveal>
+          <Reveal className="tile tile--fig" data-glow>
+            <CountUp className="figure__v" value={12000} prefix="TT$" />
+            <span className="figure__l">Per beach-clearing client per month <span className="draft">Draft</span></span>
+          </Reveal>
+          <Reveal className="tile tile--fig" delay={100} data-glow>
+            <CountUp className="figure__v" value={45300} prefix="≈ TT$" />
+            <span className="figure__l">Monthly product sales to break even, with two contracts <span className="draft">Draft</span></span>
+          </Reveal>
+          <Reveal className="tile tile--fund" id="numbers" data-glow>
+            <CountUp className="figure__v" value={500000} prefix="TT$" />
+            <div>
+              {/* the two parts named in the label, drawn to scale: founders 100,000 and loan 400,000 */}
+              <span className="figure__bar" aria-hidden="true"><i style={{ flexGrow: 100000 }} /><i style={{ flexGrow: 400000 }} /></span>
+              <span className="figure__l">Start-up funding: TT$100,000 from founders plus a TT$400,000 loan at 8% over 5 years <span className="draft">Draft</span></span>
+            </div>
+          </Reveal>
         </div>
         <Reveal as="p" className="muted center">Reached through direct contracts, agro-shops, farmer group meetings, fairs and WhatsApp orders.</Reveal>
-      </div>
-    </section>
-  );
-}
-
-const FIGURES = [
-  // `split` draws the two parts named in the label as a bar: founders 100,000 and loan 400,000
-  { value: 500000, prefix: 'TT$', label: 'Start-up funding: TT$100,000 from founders plus a TT$400,000 loan at 8% over 5 years', split: [100000, 400000] },
-  { value: 12000, prefix: 'TT$', label: 'Per beach-clearing client per month' },
-  { value: 45300, prefix: '≈ TT$', label: 'Monthly product sales to break even, with two contracts' },
-];
-
-export function Numbers() {
-  return (
-    <section className="section" id="numbers">
-      <WaveEdge />
-      <div className="wrap">
-        <Reveal as="p" className="eyebrow">06 · The numbers</Reveal>
-        <Reveal as="h2" className="h2">Draft estimates, out in the open</Reveal>
-        <div className="figures">
-          {FIGURES.map((f, i) => (
-            <Reveal className="figure" key={f.label} delay={i * 90}>
-              <CountUp className="figure__v" value={f.value} prefix={f.prefix} />
-              {f.split && (
-                <span className="figure__bar" aria-hidden="true">
-                  {f.split.map((part) => <i key={part} style={{ flexGrow: part }} />)}
-                </span>
-              )}
-              <span className="figure__l">{f.label}</span>
-            </Reveal>
-          ))}
-        </div>
-        <Reveal as="p" className="source">All figures are draft estimates from the group’s report, still to be checked against supplier quotes, agro-shop prices and customer feedback. No grants assumed.</Reveal>
+        <Reveal as="p" className="source center">All figures are draft estimates from the group’s report, still to be checked against supplier quotes, agro-shop prices and customer feedback. No grants assumed.</Reveal>
       </div>
     </section>
   );
@@ -79,22 +65,28 @@ const RISKS = [
   ['Permits + adoption', 'Requirements still to be confirmed with the EMA and the Bureau of Standards. “Try before you buy” samples to build trust.'],
 ];
 
+// On large screens the heading stays put while the four risks stack up like index cards
 export function Risks() {
   return (
-    <section className="section section--deep" id="risks">
-      <WaveEdge deep />
-      <div className="wrap">
-        <Reveal as="p" className="eyebrow">07 · Honest risks</Reveal>
-        <Reveal as="h2" className="h2">Naming them is part of the plan</Reveal>
-        <div className="cards cards--2">
-          {RISKS.map(([k, text], i) => (
-            <Reveal as="article" className="card card--risk card--icon" key={k} delay={(i % 2) * 90}>
-              <Icon name={RISK_ICONS[i]} />
-              <h3 className="card__k">{k}</h3>
-              <p>{text}</p>
-            </Reveal>
-          ))}
+    <section className="section risks" id="risks">
+      <WaveEdge />
+      <div className="wrap risks__grid">
+        <div className="risks__head">
+          <Reveal as="p" className="eyebrow">06 · Honest risks</Reveal>
+          <Heading>Naming them is part of the plan</Heading>
         </div>
+        <ol className="risks__stack">
+          {RISKS.map(([k, text], i) => (
+            <li className="risk" key={k} style={{ '--i': i }} data-glow>
+              <div className="risk__top">
+                <span className="risk__n">{String(i + 1).padStart(2, '0')}</span>
+                <h3>{k}</h3>
+                <Icon name={RISK_ICONS[i]} />
+              </div>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
@@ -131,6 +123,7 @@ const SOURCES = [
 ];
 
 export function Footer() {
+  const [markRef, markIn] = useInView({ once: true, threshold: 0.4 });
   return (
     <footer className="footer">
       <div className="wrap footer__grid">
@@ -148,6 +141,9 @@ export function Footer() {
           </ul>
         </div>
       </div>
+      <p ref={markRef} className={`footer__mark ${markIn ? 'is-in' : ''}`} aria-hidden="true">
+        {[...'TIDEGOLD'].map((c, i) => <span key={i} style={{ '--i': i }}>{c}</span>)}
+      </p>
     </footer>
   );
 }

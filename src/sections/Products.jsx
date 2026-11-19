@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Reveal from '../components/Reveal.jsx';
+import Heading from '../components/Heading.jsx';
 import { WaveEdge } from '../components/Waves.jsx';
+import { gsap, MOTION_MQ, useScrollScene } from '../lib/motion.js';
 import SceneBoundary from '../components/SceneBoundary.jsx';
 import { drawMockQR } from '../lib/mockQR.js';
 import { hasWebGL, useFontsReady, useInView, useReducedMotion } from '../hooks/index.js';
@@ -8,16 +10,17 @@ import { hasWebGL, useFontsReady, useInView, useReducedMotion } from '../hooks/i
 const ProductViewer = lazy(() => import('../three/ProductViewer.jsx'));
 
 const PRODUCTS = [
-  {
-    id: 'liquid', name: 'Liquid', size: '1 L',
-    text: 'A seaweed-based plant tonic, intended to support plant growth and soil health. Benefits are to be confirmed through trials.',
-    specs: [['Wholesale', 'TT$60', true], ['Retail', 'about TT$85', true]],
-  },
-  {
-    id: 'soil', name: 'Soil', size: '20 kg',
-    text: 'A composted sargassum soil conditioner, designed to improve moisture retention. To be confirmed through trials.',
-    specs: [['Wholesale', 'TT$70', true], ['For', 'Above-ground crops, gardens', false]],
-  },
+  { id: 'liquid', name: 'Liquid', size: '1 L' },
+  { id: 'soil', name: 'Soil', size: '20 kg' },
+];
+const draft = (text) => <>{text} <span className="draft">Draft</span></>;
+// One row per line of the comparison: label, then the Liquid and Soil values
+const ROWS = [
+  ['What it is', 'A seaweed-based plant tonic', 'A composted sargassum soil conditioner'],
+  ['Intended to', 'Support plant growth and soil health', 'Improve moisture retention for above-ground crops and gardens'],
+  ['Wholesale', draft('TT$60'), draft('TT$70')],
+  ['Retail', draft('about TT$85'), 'Not listed'],
+  ['Evidence', 'Benefits to be confirmed through trials', 'To be confirmed through trials'],
 ];
 
 function Showcase() {
@@ -51,40 +54,54 @@ function Showcase() {
             </SceneBoundary>
           )}
         </div>
+        {!failed && (
+          <div className="seg" role="group" aria-label="Product shown in 3D">
+            {PRODUCTS.map((p) => (
+              <button type="button" key={p.id} aria-pressed={product === p.id} onClick={() => setProduct(p.id)}>
+                <span className="sr-only">Show TideGold </span>{p.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="viewer__meta">
           <span><span className="tag">3D concept</span>Not a real product photo.</span>
           {!failed && <span className="viewer__hint" aria-hidden="true">Drag to turn</span>}
         </div>
       </Reveal>
 
-      <div className="picks">
-        {PRODUCTS.map((p, i) => (
-          <Reveal as="article" className={`product ${product === p.id ? 'is-active' : ''}`} key={p.id} delay={i * 100}>
-            <div className="product__head">
-              <h3>TideGold <span>{p.name}</span></h3>
-              <span className="product__size">{p.size}</span>
-            </div>
-            <p>{p.text}</p>
-            <dl className="specs">
-              {p.specs.map(([k, v, draft]) => (
-                <div key={k}><dt>{k}</dt><dd>{v} {draft && <span className="draft">Draft</span>}</dd></div>
+      <Reveal className="compare-wrap">
+        <table className={`compare is-${product}`}>
+          <caption className="sr-only">TideGold Liquid and TideGold Soil compared</caption>
+          <thead>
+            <tr>
+              <td />
+              {PRODUCTS.map((p) => (
+                <th scope="col" key={p.id}>
+                  <span className="compare__name">TideGold <span>{p.name}</span></span>
+                  <span className="compare__size">{p.size}</span>
+                </th>
               ))}
-            </dl>
-            {!failed && (
-              <button type="button" className="product__view" aria-pressed={product === p.id} onClick={() => setProduct(p.id)}>
-                {product === p.id ? 'Showing in 3D' : 'View in 3D'}
-                <span className="sr-only"> : TideGold {p.name}</span>
-              </button>
-            )}
-          </Reveal>
-        ))}
-      </div>
+            </tr>
+          </thead>
+          <tbody>
+            {ROWS.map(([label, liquid, soil]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td data-label={label}>{liquid}</td>
+                <td data-label={label}>{soil}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Reveal>
     </div>
   );
 }
 
 function BatchCard() {
   const reduced = useReducedMotion();
+  const [viewRef, inView] = useInView({ once: true, threshold: 0.9 });
+  const auto = useRef(false);
   const canvas = useRef(null);
   const timers = useRef([]);
   const [open, setOpen] = useState(false);
@@ -104,8 +121,15 @@ function BatchCard() {
     timers.current = [setTimeout(() => setOpen(true), 900), setTimeout(() => setScanning(false), 1900)];
   };
 
+  // the card scans itself once, the first time it is fully on screen
+  useEffect(() => {
+    if (!inView || auto.current) return;
+    auto.current = true;
+    if (!open) toggle();
+  }, [inView]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <button className={`qr-card ${scanning ? 'is-scanning' : ''}`} type="button" aria-expanded={open} aria-controls="qrDetails" onClick={toggle}>
+    <button ref={viewRef} className={`qr-card ${scanning ? 'is-scanning' : ''}`} type="button" aria-expanded={open} aria-controls="qrDetails" onClick={toggle}>
       <span className="qr-card__stamp">Mock-up</span>
       <span className="qr-card__top">
         <canvas className="qr-card__code" ref={canvas} width="232" height="232" aria-hidden="true" />
@@ -129,12 +153,17 @@ function BatchCard() {
 }
 
 export default function Products() {
+  const ref = useRef(null);
+  // the wide product photo eases out of a slight zoom as it crosses the screen
+  useScrollScene(ref, MOTION_MQ, () => {
+    gsap.fromTo('.hero-shot img', { scale: 1.18, yPercent: -5 }, { scale: 1, yPercent: 5, ease: 'none', scrollTrigger: { trigger: '.hero-shot', start: 'top bottom', end: 'bottom top', scrub: 0.4 } });
+  });
   return (
-    <section className="section" id="products">
+    <section className="section" id="products" ref={ref}>
       <WaveEdge />
       <div className="wrap">
         <Reveal as="p" className="eyebrow">04 · The products</Reveal>
-        <Reveal as="h2" className="h2">Two proposed products</Reveal>
+        <Heading>Two proposed products</Heading>
 
         <Showcase />
 
