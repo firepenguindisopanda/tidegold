@@ -21,6 +21,9 @@ export const assets = {
   get label() { return once('label', () => tex.canvasTexture(tex.bottleLabel(), { anisotropy: 16, repeat: [1, 1], wrapAround: true })); },
   get labelFoil() { return once('labelFoil', () => tex.canvasTexture(tex.bottleLabelFoil(), { srgb: false })); },
   get bagAtlas() { return once('bagAtlas', () => tex.canvasTexture(tex.bagAtlas(s), { anisotropy: 16, repeat: [1, 1], wrapAround: true })); },
+  // the label with the photo's own label painted over the front
+  labelPhoto(photo) { return once('labelPhoto', () => tex.canvasTexture(tex.bottleLabel(photo), { anisotropy: 16, repeat: [1, 1], wrapAround: true })); },
+  get labelPhotoFoil() { return once('labelPhotoFoil', () => tex.canvasTexture(tex.bottleLabelFoil(true), { srgb: false })); },
   // the same artwork with the photo's bag front painted over the front face
   bagPhotoAtlas(photo) { return once('bagPhotoAtlas', () => tex.canvasTexture(tex.bagAtlas(s, photo), { anisotropy: 16, repeat: [1, 1], wrapAround: true })); },
   get backdrop() { return once('backdrop', () => tex.canvasTexture(tex.backdrop())); },
@@ -32,6 +35,7 @@ export const assets = {
 const BAKED = {
   bagBump: ['bag-bump.webp', { wrapS: true }],
   bagPhoto: ['bag-photo.webp', { srgb: true }],
+  bottlePhoto: ['bottle-photo.webp', { srgb: true }],
   stoneColor: [lowPower ? 'stone-color-sm.webp' : 'stone-color.webp', { srgb: true }],
   stoneNormal: ['stone-normal.webp', { repeat: [3, 3] }],
   waterNormal: ['water-normal.webp', { repeat: [10, 10] }],

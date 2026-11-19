@@ -64,20 +64,34 @@ const labelEdge = (x) => LABEL_H * 0.75 - LABEL_H * 0.05 * Math.sin((x / LABEL_W
 const labelLine = (x) => labelEdge(x) + LABEL_H * (0.075 + 0.03 * Math.sin((x / LABEL_W - 0.5) * TAU * 2 - 0.4));
 const labelLineW = (x) => LABEL_H * (0.016 + 0.012 * Math.cos((x / LABEL_W - 0.5) * TAU * 2 + 0.3));
 
-export function bottleLabel() {
+// The photo strip (public/textures/bottle-photo.webp) covers the middle 150 degrees of the label and is
+// solid over the middle 120; these must match BOTTLE_PHOTO in scripts/bake-textures.mjs.
+const PHOTO_W = (150 / 360) * LABEL_W, PHOTO_SOLID = (116 / 360) * LABEL_W;
+// Where the photo's label starts and where its gold band ends at each side, as shares of the label's
+// height (`npm run textures` prints these). The drawn artwork on the back is lined up with them.
+const PHOTO_LABEL = { top: 0.0437, edgeLeft: 0.7575, edgeRight: 0.6446 };
+const photoEdge = (x) => {
+  const uR = 0.5 + PHOTO_SOLID / 2 / LABEL_W, span = 1 - PHOTO_SOLID / LABEL_W;
+  const d = clamp((((x / LABEL_W - uR) % 1) + 1) % 1 / span, 0, 1); // 0 at the photo's right side, 1 back round at its left
+  return LABEL_H * (PHOTO_LABEL.edgeRight + (PHOTO_LABEL.edgeLeft - PHOTO_LABEL.edgeRight) * (0.5 - 0.5 * Math.cos(Math.PI * d)));
+};
+
+// `photo` (optional) is the label cut from TideGold.png; it replaces the drawn artwork on the front.
+export function bottleLabel(photo = null) {
   const [c, ctx, W, H] = makeCanvas(LABEL_W, LABEL_H);
   // gold band
   const lg = ctx.createLinearGradient(0, 0, 0, H * 0.8);
   lg.addColorStop(0, '#f8c549'); lg.addColorStop(0.5, '#efa926'); lg.addColorStop(1, '#dc9015');
   ctx.fillStyle = lg;
-  band(ctx, W, () => 0, labelEdge);
+  const edge = photo ? photoEdge : labelEdge;
+  band(ctx, W, () => (photo ? PHOTO_LABEL.top * H : 0), edge);
   // lighter highlight just inside the wave edge
   ctx.fillStyle = 'rgba(255, 226, 150, 0.85)';
-  band(ctx, W, (x) => labelEdge(x) - H * 0.03, labelEdge);
-  // foil swoosh line on the teal below
-  ctx.fillStyle = goldGradient(ctx, 0, W / 2);
+  band(ctx, W, (x) => edge(x) - H * 0.03, edge);
+  // foil swoosh line on the teal below (the photo brings its own)
+  ctx.fillStyle = photo ? 'rgba(0,0,0,0)' : goldGradient(ctx, 0, W / 2);
   band(ctx, W / 2, (x) => labelLine(x) - labelLineW(x), (x) => labelLine(x) + labelLineW(x), 0, W / 2);
-  ctx.fillStyle = goldGradient(ctx, W / 2, W);
+  ctx.fillStyle = photo ? 'rgba(0,0,0,0)' : goldGradient(ctx, W / 2, W);
   band(ctx, W, (x) => labelLine(x) - labelLineW(x), (x) => labelLine(x) + labelLineW(x), W / 2, W);
 
   // front
@@ -103,11 +117,15 @@ export function bottleLabel() {
     ctx.font = `700 21px ${FONT}`; ctx.fillStyle = '#8a4f04';
     ctx.fillText('CONCEPT MOCKUP', cx + 6, 318);
   });
+  if (photo) {
+    ctx.clearRect(W / 2 - PHOTO_SOLID / 2, 0, PHOTO_SOLID, H);
+    ctx.drawImage(photo, W / 2 - PHOTO_W / 2, 0, PHOTO_W, H);
+  }
   return c;
 }
 
 // G = roughness, B = metalness. Foil parts are metal, the rest is satin print.
-export function bottleLabelFoil() {
+export function bottleLabelFoil(photo = false) {
   const [c, ctx, W, H] = makeCanvas(LABEL_W / 2, LABEL_H / 2);
   ctx.scale(0.5, 0.5);
   ctx.fillStyle = 'rgb(0, 118, 0)';
@@ -115,6 +133,10 @@ export function bottleLabelFoil() {
   ctx.fillStyle = 'rgb(0, 80, 120)';
   band(ctx, LABEL_W, (x) => labelEdge(x) - LABEL_H * 0.03, labelEdge);
   band(ctx, LABEL_W, (x) => labelLine(x) - labelLineW(x), (x) => labelLine(x) + labelLineW(x));
+  if (photo) { // with the photo label everything is plain satin print: its foil lines are in different places
+    ctx.fillStyle = 'rgb(0, 118, 0)';
+    ctx.fillRect(0, 0, LABEL_W, LABEL_H);
+  }
   return c;
 }
 

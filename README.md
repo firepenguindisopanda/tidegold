@@ -70,3 +70,24 @@ Content follows the group's BMC report draft, the v2 deck and the v3 video scrip
 ## Motion
 
 With *reduce motion* switched on in the operating system, smooth scrolling, idle camera movement, water, dust and count-ups switch off, and the 3D jumps between stages instead of animating.
+
+## Working on this repo
+
+Everything the site needs is in the repo. After cloning:
+
+```
+npm install
+npm run dev
+```
+
+The 3D models (`public/models/*.glb`) and baked textures (`public/textures/*.webp`) are committed, so
+nobody has to generate anything to run, build or deploy the site.
+
+Two scripts rebuild those files from their sources, and only matter if you want to change them:
+
+- `npm run textures` rebuilds `public/textures` and `public/assets` from the cut-outs in `model-inputs/`
+  (committed). This includes `bag-photo.webp` and `bottle-photo.webp`, the bag front and bottle label
+  taken from the product photo and painted onto the 3D shapes.
+- `npm run models` rebuilds `public/models` from the raw generator downloads in
+  `model-inputs/generated/*.glb`. Those raw files (about 46 MB) are **not** in the repo; ask whoever
+  generated them for a copy and put them in that folder before running the script.

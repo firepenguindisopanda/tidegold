@@ -15,13 +15,14 @@ class ModelFallback extends Component {
 // The bottle shape is an AI-generated model; the code-built bottle and cap are the fallback.
 // The label is always the site's own artwork, wrapped around the body.
 function BottleLabel({ y }) {
+  const { bottlePhoto } = useBakedTextures();
   return (
     <mesh position-y={y} renderOrder={1}>
       <cylinderGeometry args={[BOTTLE.labelR, BOTTLE.labelR, BOTTLE.labelH, 160, 1, true, Math.PI, Math.PI * 2]} />
       <meshPhysicalMaterial
-        map={assets.label}
-        roughnessMap={assets.labelFoil}
-        metalnessMap={assets.labelFoil}
+        map={assets.labelPhoto(bottlePhoto.image)}
+        roughnessMap={assets.labelPhotoFoil}
+        metalnessMap={assets.labelPhotoFoil}
         roughness={1}
         metalness={1}
         alphaTest={0.5}

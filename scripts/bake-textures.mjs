@@ -182,14 +182,74 @@ async function bakeBagPhoto() {
   const alpha = Buffer.alloc(n);
   for (let i = 0; i < n; i++) alpha[i] = data[i * 4 + 3];
   // blur the mask, then keep only its upper half: the edge fades out inside the bag's outline
-  const soft = await sharp(alpha, { raw: { width: info.width, height: info.height, channels: 1 } }).blur(14).raw().toBuffer();
+  const soft = await sharp(alpha, { raw: { width: info.width, height: info.height, channels: 1 } }).blur(14).extractChannel(0).raw().toBuffer();
   for (let i = 0; i < n; i++) data[i * 4 + 3] = Math.max(0, Math.min(255, (soft[i] - 150) * 2.6));
   await sharp(data, { raw: info }).webp({ quality: 90, alphaQuality: 90 }).toFile(out);
   console.log(`bag-photo.webp: ${info.width} x ${info.height}, ${Math.round(statSync(out).size / 1024)} KB`);
 }
 
+// The bottle's label as it appears in TideGold.png, unrolled from the round bottle into a flat strip
+// (the middle 150 degrees of the label). Only the printed gold parts are kept; the site paints the strip
+// over the front of its own label (see bottleLabel in src/lib/textures.js).
+const BOTTLE_PHOTO = { halfAngle: 75, solidAngle: 60, top: 0.2395, bottom: 0.6212, H: 664 }; // top/bottom: label window as a share of the bottle's height
+async function bakeBottlePhoto() {
+  const inputs = fileURLToPath(new URL('../model-inputs/', import.meta.url));
+  const out = fileURLToPath(new URL('../public/textures/bottle-photo.webp', import.meta.url));
+  const { data: src, info } = await sharp(`${inputs}bottle-cutout.png`).trim().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { halfAngle, solidAngle, top, bottom, H } = BOTTLE_PHOTO;
+  const W = Math.round((2 * halfAngle / 360) * 2048);
+  const rad = (d) => (d * Math.PI) / 180;
+  const cx = (info.width - 1) / 2, R = info.width / 2 - 1.5;
+  const px = Buffer.alloc(W * H * 4), gold = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) {
+    const sy = (top + (j / (H - 1)) * (bottom - top)) * (info.height - 1);
+    const y0 = Math.floor(sy), fy = sy - y0, y1 = Math.min(y0 + 1, info.height - 1);
+    for (let i = 0; i < W; i++) {
+      const sx = cx + R * Math.sin(rad((i / (W - 1) - 0.5) * 2 * halfAngle));
+      const x0 = Math.floor(sx), fx = sx - x0, x1 = Math.min(x0 + 1, info.width - 1);
+      const o = (j * W + i) * 4;
+      for (let k = 0; k < 3; k++) {
+        const a = src[(y0 * info.width + x0) * 4 + k] * (1 - fx) + src[(y0 * info.width + x1) * 4 + k] * fx;
+        const b = src[(y1 * info.width + x0) * 4 + k] * (1 - fx) + src[(y1 * info.width + x1) * 4 + k] * fx;
+        px[o + k] = a * (1 - fy) + b * fy;
+      }
+      gold[j * W + i] = px[o] > px[o + 2] + 50 ? 1 : 0;
+    }
+  }
+  // In each column the label runs from its first gold pixel down to its last (the foil line under the wave).
+  // `edge` is where the gold band itself ends, just above the dark gap before that line.
+  const first = new Float32Array(W), last = new Float32Array(W), edge = new Float32Array(W);
+  for (let i = 0; i < W; i++) {
+    const g = (j) => gold[j * W + i];
+    let a = 0; while (a < H && !g(a)) a++;
+    let z = H - 1; while (z > a && !g(z)) z--;
+    let e = z; while (e > a && g(e)) e--;   // up through the foil line
+    while (e > a && !g(e)) e--;             // up through the dark gap
+    first[i] = a; last[i] = z; edge[i] = e;
+  }
+  const median = (arr, i, r = 6) => [...arr.slice(Math.max(0, i - r), i + r + 1)].sort((x, y) => x - y)[Math.min(r, i)] ;
+  const topRow = Math.round([...first].sort((x, y) => x - y)[W >> 1]) + 1;
+  const mask = Buffer.alloc(W * H);
+  for (let i = 0; i < W; i++) {
+    const z = median(last, i);
+    for (let j = topRow; j <= z; j++) mask[j * W + i] = 255;
+  }
+  const at = (deg) => Math.round((0.5 + deg / (2 * halfAngle)) * (W - 1));
+  const share = (v) => (v / H).toFixed(4);
+  console.log(`bottle-photo.webp: PHOTO_LABEL = { top: ${share(topRow)}, edgeLeft: ${share(median(edge, at(-solidAngle + 2)))}, edgeRight: ${share(median(edge, at(solidAngle - 2)))} }`);
+  const soft = await sharp(mask, { raw: { width: W, height: H, channels: 1 } }).blur(1.2).extractChannel(0).raw().toBuffer();
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const deg = Math.abs((i / (W - 1) - 0.5) * 2 * halfAngle);
+    const fade = Math.min(1, Math.max(0, (halfAngle - deg) / (halfAngle - solidAngle)));
+    px[(j * W + i) * 4 + 3] = soft[j * W + i] * fade;
+  }
+  await sharp(px, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 92, alphaQuality: 95 }).toFile(out);
+  console.log(`bottle-photo.webp: ${W} x ${H}, ${Math.round(statSync(out).size / 1024)} KB`);
+}
+
 await bakeCutouts();
 await bakeBagPhoto();
+await bakeBottlePhoto();
 await bakeStone();
 await bakeBagBump();
 await bakeWater();
