@@ -1,0 +1,6 @@
+# Not needed to build the site on Vercel
+model-inputs
+dist
+model-check.html
+preview-hero.jpeg
+start-site.bat

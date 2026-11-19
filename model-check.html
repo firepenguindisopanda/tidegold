@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Model check</title>
+<style>html,body{margin:0;height:100%;background:#0b3b3a}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Dev-only page: shows a generated model from six angles. Open /model-check.html?m=bag
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search);
+const name = q.get('m') || 'bag', el = +(q.get('el') || 12);
+const canvas = document.getElementById('c');
+const r = new THREE.WebGLRenderer({ canvas, antialias: true });
+r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight, false); r.setScissorTest(true);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight('#ffdcae', 2.5); key.position.set(-3, 5, 4); scene.add(key);
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`./models/${name}.glb`);
+const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+gltf.scene.traverse((o) => { if (o.isMesh && !o.geometry.attributes.normal) { o.geometry.computeVertexNormals(); o.material.flatShading = false; } });
+scene.add(gltf.scene);
+const cam = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
+const rad = size.length() / 2, dist = rad / Math.sin(THREE.MathUtils.degToRad(14)) * 1.02;
+const cols = 3, rows = 2, w = innerWidth / cols, h = innerHeight / rows;
+cam.aspect = w / h; cam.updateProjectionMatrix();
+for (let i = 0; i < 6; i++) {
+  const az = THREE.MathUtils.degToRad(i * 60), e = THREE.MathUtils.degToRad(el);
+  cam.position.set(mid.x + dist * Math.sin(az) * Math.cos(e), mid.y + dist * Math.sin(e), mid.z + dist * Math.cos(az) * Math.cos(e));
+  cam.lookAt(mid);
+  const x = (i % cols) * w, y = (rows - 1 - Math.floor(i / cols)) * h;
+  r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, cam);
+}
+window.__done = { size: size.toArray().map((v) => +v.toFixed(3)) };
+</script></body></html>

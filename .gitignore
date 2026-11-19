@@ -1,0 +1,5 @@
+node_modules
+dist
+.vercel
+# Raw generator downloads (about 46 MB); `npm run models` needs them, the site build does not
+model-inputs/generated/*.glb
