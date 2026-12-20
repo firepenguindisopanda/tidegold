@@ -42,7 +42,7 @@ function Showcase() {
     return () => { window.removeEventListener('tg:hero-settled', warm); if (idle) cancel(idle); };
   }, []);
 
-  const still = <img className="viewer__still" src="./assets/tidegold-products-sm.jpg" alt="" />;
+  const still = <img className="viewer__still" src="./assets/hero-render-sm.jpg" alt="" />;
   return (
     <div className="showcase">
       <Reveal className="viewer">
@@ -170,10 +170,10 @@ export default function Products() {
 
         <Reveal as="figure" className="hero-shot">
           <img
-            src="./assets/tidegold-products.jpg"
-            srcSet="./assets/tidegold-products-sm.jpg 768w, ./assets/tidegold-products.jpg 1536w"
+            src="./assets/hero-render.jpg"
+            srcSet="./assets/hero-render-sm.jpg 768w, ./assets/hero-render.jpg 1536w"
             sizes="(max-width: 1100px) 100vw, 1100px"
-            alt="Concept mockup of a teal TideGold Liquid bottle with a gold label next to a kraft-paper TideGold Soil bag, on a sandstone block with a sprig of golden sargassum."
+            alt="Concept render of a teal TideGold Liquid bottle with a gold label next to a kraft-paper TideGold Soil bag, on a sandstone boulder with a sprig of golden sargassum."
             loading="lazy"
             width="1536"
             height="1024"
@@ -183,7 +183,7 @@ export default function Products() {
 
         <Reveal className="safety" role="note">
           <strong>Not for root vegetables yet.</strong>
-          One study found radishes grown in sargassum compost exceeded safe limits for arsenic and cadmium (Haye et al., 2025). TideGold would not sell for root vegetables unless its own trials show it is safe. The products are not certified, not marketed as organic, and not proven to improve yields.
+          Research reviewed by Haye et al. (2025) found radishes grown with sargassum that exceeded safe limits for arsenic and cadmium. TideGold would not sell for root vegetables unless its own trials show it is safe. The products are not certified, not marketed as organic, and not proven to improve yields.
         </Reveal>
 
         <Reveal className="batch">

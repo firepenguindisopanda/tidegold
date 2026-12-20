@@ -1,7 +1,7 @@
 import { Component, forwardRef } from 'react';
 import { assets, useBakedTextures } from './assets.js';
-import { BOTTLE, GEN_BOTTLE } from '../lib/dims.js';
-import { useBagGeometry, useBottleGeometry, useSprigObject } from './models.js';
+import { BOTTLE } from '../lib/dims.js';
+import { useBagGeometry, useBottleObject, useSprigObject } from './models.js';
 
 // Shows the code-built version of a product if its generated model fails to load.
 class ModelFallback extends Component {
@@ -12,17 +12,16 @@ class ModelFallback extends Component {
 }
 
 // TideGold Liquid, 1 L: satin HDPE bottle, printed gold label with foil swoosh, ribbed cap.
-// The bottle shape is an AI-generated model; the code-built bottle and cap are the fallback.
-// The label is always the site's own artwork, wrapped around the body.
+// The bottle is a sculpt cleaned and printed in Blender (its label is the site's own artwork, baked in);
+// the code-built bottle with a drawn label wrapped round it is the fallback.
 function BottleLabel({ y }) {
-  const { bottlePhoto } = useBakedTextures();
   return (
     <mesh position-y={y} renderOrder={1}>
       <cylinderGeometry args={[BOTTLE.labelR, BOTTLE.labelR, BOTTLE.labelH, 160, 1, true, Math.PI, Math.PI * 2]} />
       <meshPhysicalMaterial
-        map={assets.labelPhoto(bottlePhoto.image)}
-        roughnessMap={assets.labelPhotoFoil}
-        metalnessMap={assets.labelPhotoFoil}
+        map={assets.label}
+        roughnessMap={assets.labelFoil}
+        metalnessMap={assets.labelFoil}
         roughness={1}
         metalness={1}
         alphaTest={0.5}
@@ -33,17 +32,7 @@ function BottleLabel({ y }) {
   );
 }
 
-function GeneratedBottle() {
-  const geometry = useBottleGeometry();
-  return (
-    <>
-      <mesh geometry={geometry} castShadow receiveShadow dispose={null}>
-        <meshPhysicalMaterial vertexColors roughness={0.6} clearcoat={0.12} clearcoatRoughness={0.7} />
-      </mesh>
-      <BottleLabel y={GEN_BOTTLE.labelY} />
-    </>
-  );
-}
+const GeneratedBottle = () => <primitive object={useBottleObject()} dispose={null} />;
 
 function CodeBottle() {
   return (
@@ -72,12 +61,12 @@ export const Bottle = forwardRef(function Bottle(props, ref) {
 });
 
 // TideGold Soil, 20 kg: kraft bag carrying the site's own artwork.
-// The crumpled shape is an AI-generated model; the code-built bag is the fallback.
+// The bag is a sculpt sized and unwrapped in Blender; the code-built bag is the fallback.
 function BagMesh({ geometry }) {
-  const { bagBump, bagPhoto } = useBakedTextures();
+  const { bagNormal } = useBakedTextures();
   return (
     <mesh geometry={geometry} castShadow receiveShadow dispose={null}>
-      <meshStandardMaterial map={assets.bagPhotoAtlas(bagPhoto.image)} bumpMap={bagBump} bumpScale={2.4} roughness={0.9} metalness={0} />
+      <meshStandardMaterial map={assets.bagAtlas} normalMap={bagNormal} normalScale={[1.1, 1.1]} roughness={0.88} metalness={0} />
     </mesh>
   );
 }

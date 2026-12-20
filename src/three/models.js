@@ -1,19 +1,22 @@
-// AI-generated product shapes (see scripts/prepare-models.mjs), loaded from public/models.
+// Product models, loaded from public/models: bottle (a sculpt cleaned and printed by
+// scripts/blender/build-bottle.py), bag (a sculpt, scripts/blender/build-bag.py), rock (Poly Haven scan,
+// scripts/blender/build-rock.py) and sprig (AI-generated, scripts/prepare-models.mjs).
 import { useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { BAG } from '../lib/dims.js';
 
 const url = (name) => `${import.meta.env.BASE_URL}models/${name}.glb`;
 const BAG_URL = url('bag');
 const SPRIG_URL = url('sprig');
 const BOTTLE_URL = url('bottle');
+const ROCK_URL = url('rock');
 const load = (u) => useGLTF(u, false, true); // no Draco (it would need a CDN); the Meshopt decoder is bundled
 
-// start both downloads as soon as the 3D code arrives
+// start the downloads as soon as the 3D code arrives
 useGLTF.preload(BAG_URL, false, true);
 useGLTF.preload(SPRIG_URL, false, true);
 useGLTF.preload(BOTTLE_URL, false, true);
+useGLTF.preload(ROCK_URL, false, true);
 
 const firstMesh = (scene) => {
   let mesh = null;
@@ -21,68 +24,55 @@ const firstMesh = (scene) => {
   return mesh;
 };
 
-// Paints the site's own bag artwork onto the generated shape. The artwork is one strip that wraps the
-// bag (u = 0.5 is the centre of the front, u = 0 the back seam), so each triangle is projected flat
-// from the front or from the back, whichever way it faces.
-function bagArtworkUVs(geo) {
-  const p = geo.attributes.position.array;
-  const uv = new Float32Array((p.length / 3) * 2);
-  for (let t = 0; t < p.length / 9; t++) {
-    const o = t * 9;
-    const nz = (p[o + 3] - p[o]) * (p[o + 7] - p[o + 1]) - (p[o + 4] - p[o + 1]) * (p[o + 6] - p[o]); // z of the face normal
-    const us = [0, 1, 2].map((k) => {
-      const x = p[o + k * 3];
-      return nz >= 0 ? 0.5 + x / BAG.P : (1 - x / BAG.P) % 1;
-    });
-    if (Math.max(...us) - Math.min(...us) > 0.5) us.forEach((u, k) => { if (u < 0.5) us[k] = u + 1; }); // triangle on the back seam
-    for (let k = 0; k < 3; k++) {
-      uv[(t * 3 + k) * 2] = us[k];
-      uv[(t * 3 + k) * 2 + 1] = p[o + k * 3 + 1] / BAG.H;
-    }
-  }
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return geo;
-}
-
 // The files store compressed integer positions plus a transform. This expands them to plain numbers
-// in scene units and adds smooth normals.
+// in scene units, keeping the model's own normals (with its hard edges), vertex colours and UVs.
 function plainGeometry(mesh) {
   mesh.updateWorldMatrix(true, false);
-  const src = mesh.geometry.attributes.position;
+  const { position: src, normal: srcN, color, uv } = mesh.geometry.attributes;
   const pos = new Float32Array(src.count * 3);
   const v = new THREE.Vector3();
   for (let i = 0; i < src.count; i++) v.fromBufferAttribute(src, i).applyMatrix4(mesh.matrixWorld).toArray(pos, i * 3);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  if (mesh.geometry.attributes.color) geo.setAttribute('color', mesh.geometry.attributes.color);
+  if (srcN) {
+    const nor = new Float32Array(src.count * 3);
+    const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+    for (let i = 0; i < src.count; i++) v.fromBufferAttribute(srcN, i).applyMatrix3(nm).normalize().toArray(nor, i * 3);
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  }
+  if (color) geo.setAttribute('color', color);
+  if (uv) geo.setAttribute('uv', uv);
   geo.setIndex(mesh.geometry.index);
-  geo.computeVertexNormals();
+  if (!srcN) geo.computeVertexNormals();
   return geo;
 }
 
-const bottleCache = new WeakMap();
-
-// Generated bottle with its cap: body radius 0.5, standing on y = 0 (the same units as the code-built one).
-// Vertex colours carry the body and cap tones.
-export function useBottleGeometry() {
+// TideGold Liquid, printed: body radius 0.5, standing on y = 0. Its own material carries the teal
+// plastic, the label (sharp at 4096 px) and the gold foil as metal. Each caller gets its own copy.
+export function useBottleObject() {
   const { scene } = load(BOTTLE_URL);
   return useMemo(() => {
-    if (!bottleCache.has(scene)) bottleCache.set(scene, plainGeometry(firstMesh(scene)));
-    return bottleCache.get(scene);
+    const copy = scene.clone();
+    copy.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      const m = o.material;
+      if (m.map) m.map.anisotropy = 16;
+    });
+    return copy;
   }, [scene]);
 }
 
 const bagCache = new WeakMap();
 
-// Generated crumpled bag, sized to BAG.W x BAG.H and standing on y = 0, with UVs for the bag artwork.
+// Kraft bag (scripts/blender/build-bag.py), BAG.W x BAG.H, standing on y = 0. Its UVs follow the
+// bag artwork: u = 0.5 is the centre of the front, u = 0 the back seam, v = height / BAG.H.
 export function useBagGeometry() {
   const { scene } = load(BAG_URL);
   return useMemo(() => {
-    if (bagCache.has(scene)) return bagCache.get(scene);
-    const smooth = plainGeometry(firstMesh(scene));
-    const geo = bagArtworkUVs(smooth.toNonIndexed());
-    bagCache.set(scene, geo);
-    return geo;
+    if (!bagCache.has(scene)) bagCache.set(scene, plainGeometry(firstMesh(scene)));
+    return bagCache.get(scene);
   }, [scene]);
 }
 
@@ -95,6 +85,25 @@ export function useSprigObject() {
       if (!o.isMesh) return;
       o.castShadow = true;
       o.material.color.setScalar(1.5); // the generated colour has shading baked in; lift it back to sargassum gold
+    });
+    return copy;
+  }, [scene]);
+}
+
+// Sandstone the products stand on: Poly Haven scan "namaqualand_boulder_05" (CC0), flattened on top
+// and sized in Blender (scripts/blender/build-rock.py). Top at y = 0. Each caller gets its own copy.
+export function useRockObject() {
+  const { scene } = load(ROCK_URL);
+  return useMemo(() => {
+    const copy = scene.clone();
+    copy.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      const m = o.material;
+      m.roughness = 1; // the scan's own roughness map does the work
+      m.envMapIntensity = 0.8;
+      [m.map, m.normalMap, m.roughnessMap, m.aoMap].forEach((t) => { if (t) t.anisotropy = 8; });
     });
     return copy;
   }, [scene]);

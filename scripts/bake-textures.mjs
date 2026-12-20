@@ -109,24 +109,65 @@ async function bakeStone() {
   }
 }
 
-/* ---------- Crumpled paper height map for the bag (periodic around the bag) ---------- */
-async function bakeBagBump() {
-  const W = 1024, H = 560, R = 1.6;
-  const d = new Uint8Array(W * H);
+/* ---------- Crumpled kraft paper normal map for the bag (wraps round the bag) ----------
+   Laid out like the bag artwork: u walks the perimeter, v = 0 is the top of the bag. Crumpled paper is
+   many flat facets meeting at sharp folds, so the height is built from cellular noise (distance to the
+   second-nearest feature point minus the nearest), at two sizes, over soft dents and fine fibres.
+   It is a normal map rather than a bump map: three.js shades bump maps from screen-space slopes, which
+   breaks into visible blocks up close. */
+const BAG_P = 4.705, BAG_H = 2.46; // perimeter and height (BAG in src/lib/dims.js)
+
+function hash3(x, y, z, s) {
+  let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return h ^ (h >>> 16);
+}
+// F2 - F1 cellular noise: 0 on the folds, rising toward the middle of each facet.
+function cellFold(x, y, z, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  let f1 = 9, f2 = 9;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+    const h = hash3(ix + a, iy + b, iz + c, seed);
+    const px = ix + a + ((h & 1023) / 1023), py = iy + b + (((h >>> 10) & 1023) / 1023), pz = iz + c + (((h >>> 20) & 1023) / 1023);
+    const d = (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2;
+    if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+  }
+  return Math.sqrt(f2) - Math.sqrt(f1);
+}
+
+async function bakeBagNormal() {
+  const W = 3072, H = Math.round(W * (BAG_H / BAG_P)); // square texels
+  const Rc = BAG_P / TAU;                                // noise runs on a cylinder: seamless round the bag
+  const SEAL = 0.095;                                    // top share of the bag that is the sewn seam
+  const h = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
-    const v = j / H; // 0 = top of bag
+    const v = j / H, y = v * BAG_H;
     for (let i = 0; i < W; i++) {
-      const u = i / W;
-      const x = Math.cos(u * TAU) * R, z = Math.sin(u * TAU) * R, y = v * 5.5;
-      let h = 0.5 + 0.34 * fbm(x * 1.3, y * 1.3, z * 1.3, 4)
-        + 0.3 * (ridge(x * 2.1 + 7, y * 1.5, z * 2.1) - 0.55)
-        + 0.16 * (ridge(x * 5.2, y * 4.3 + 3, z * 5.2) - 0.55)
-        + 0.05 * noise3(x * 38, y * 38, z * 38);
-      if (v < 0.1) h = h * 0.4 + 0.3 + 0.22 * Math.sin(v * H * 0.7); // crimped seal
-      d[j * W + i] = clamp(h, 0, 1) * 255;
+      const a = (i / W) * TAU, x = Math.cos(a) * Rc, z = Math.sin(a) * Rc;
+      let e = 0.003 * fbm(x * 2.2, y * 2.2, z * 2.2, 3)            // soft dents (scene units)
+        + 0.006 * Math.min(cellFold(x * 3.1, y * 3.1, z * 3.1, 1), 0.7) // big crumple facets
+        + 0.0032 * Math.min(cellFold(x * 8.5 + 9, y * 8.5, z * 8.5, 2), 0.7) // small crinkles
+        + 0.00018 * noise3(x * 160, y * 160, z * 160);            // paper fibres
+      e *= smoothstep(SEAL - 0.01, SEAL + 0.02, v) * 0.5 + 0.5; // flatter where the paper is sewn together
+      h[j * W + i] = e;
     }
   }
-  await save('bag-bump.webp', d, W, H, 1, { quality: 90 });
+  const texel = BAG_P / W;
+  const rgb = new Uint8Array(W * H * 3);
+  for (let j = 0; j < H; j++) {
+    const ju = Math.max(j - 1, 0), jd = Math.min(j + 1, H - 1);
+    for (let i = 0; i < W; i++) {
+      const il = (i - 1 + W) % W, ir = (i + 1) % W;
+      const dx = (h[j * W + ir] - h[j * W + il]) / (2 * texel);
+      const dy = (h[ju * W + i] - h[jd * W + i]) / ((jd - ju) * texel); // slope going up the bag
+      const l = Math.hypot(dx, dy, 1);
+      const o = (j * W + i) * 3;
+      rgb[o] = (0.5 - 0.5 * dx / l) * 255;
+      rgb[o + 1] = (0.5 - 0.5 * dy / l) * 255;
+      rgb[o + 2] = (0.5 + 0.5 / l) * 255;
+    }
+  }
+  await save('bag-normal.webp', rgb, W, H, 3, { quality: 88 });
 }
 
 /* ---------- Water ripples: tileable normal map built from summed sine waves ---------- */
@@ -171,86 +212,7 @@ async function bakeCutouts() {
   }
 }
 
-// The bag's front as it appears in TideGold.png, cut out and softened at the edges. The site paints it
-// over the front of the 3D bag (see bagAtlas in src/lib/textures.js), so the print and paper match the photo.
-async function bakeBagPhoto() {
-  const inputs = fileURLToPath(new URL('../model-inputs/', import.meta.url));
-  const out = fileURLToPath(new URL('../public/textures/bag-photo.webp', import.meta.url));
-  const W = 1024;
-  const { data, info } = await sharp(`${inputs}bag-cutout.png`).trim().resize({ width: W }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const n = info.width * info.height;
-  const alpha = Buffer.alloc(n);
-  for (let i = 0; i < n; i++) alpha[i] = data[i * 4 + 3];
-  // blur the mask, then keep only its upper half: the edge fades out inside the bag's outline
-  const soft = await sharp(alpha, { raw: { width: info.width, height: info.height, channels: 1 } }).blur(14).extractChannel(0).raw().toBuffer();
-  for (let i = 0; i < n; i++) data[i * 4 + 3] = Math.max(0, Math.min(255, (soft[i] - 150) * 2.6));
-  await sharp(data, { raw: info }).webp({ quality: 90, alphaQuality: 90 }).toFile(out);
-  console.log(`bag-photo.webp: ${info.width} x ${info.height}, ${Math.round(statSync(out).size / 1024)} KB`);
-}
-
-// The bottle's label as it appears in TideGold.png, unrolled from the round bottle into a flat strip
-// (the middle 150 degrees of the label). Only the printed gold parts are kept; the site paints the strip
-// over the front of its own label (see bottleLabel in src/lib/textures.js).
-const BOTTLE_PHOTO = { halfAngle: 75, solidAngle: 60, top: 0.2395, bottom: 0.6212, H: 664 }; // top/bottom: label window as a share of the bottle's height
-async function bakeBottlePhoto() {
-  const inputs = fileURLToPath(new URL('../model-inputs/', import.meta.url));
-  const out = fileURLToPath(new URL('../public/textures/bottle-photo.webp', import.meta.url));
-  const { data: src, info } = await sharp(`${inputs}bottle-cutout.png`).trim().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { halfAngle, solidAngle, top, bottom, H } = BOTTLE_PHOTO;
-  const W = Math.round((2 * halfAngle / 360) * 2048);
-  const rad = (d) => (d * Math.PI) / 180;
-  const cx = (info.width - 1) / 2, R = info.width / 2 - 1.5;
-  const px = Buffer.alloc(W * H * 4), gold = new Uint8Array(W * H);
-  for (let j = 0; j < H; j++) {
-    const sy = (top + (j / (H - 1)) * (bottom - top)) * (info.height - 1);
-    const y0 = Math.floor(sy), fy = sy - y0, y1 = Math.min(y0 + 1, info.height - 1);
-    for (let i = 0; i < W; i++) {
-      const sx = cx + R * Math.sin(rad((i / (W - 1) - 0.5) * 2 * halfAngle));
-      const x0 = Math.floor(sx), fx = sx - x0, x1 = Math.min(x0 + 1, info.width - 1);
-      const o = (j * W + i) * 4;
-      for (let k = 0; k < 3; k++) {
-        const a = src[(y0 * info.width + x0) * 4 + k] * (1 - fx) + src[(y0 * info.width + x1) * 4 + k] * fx;
-        const b = src[(y1 * info.width + x0) * 4 + k] * (1 - fx) + src[(y1 * info.width + x1) * 4 + k] * fx;
-        px[o + k] = a * (1 - fy) + b * fy;
-      }
-      gold[j * W + i] = px[o] > px[o + 2] + 50 ? 1 : 0;
-    }
-  }
-  // In each column the label runs from its first gold pixel down to its last (the foil line under the wave).
-  // `edge` is where the gold band itself ends, just above the dark gap before that line.
-  const first = new Float32Array(W), last = new Float32Array(W), edge = new Float32Array(W);
-  for (let i = 0; i < W; i++) {
-    const g = (j) => gold[j * W + i];
-    let a = 0; while (a < H && !g(a)) a++;
-    let z = H - 1; while (z > a && !g(z)) z--;
-    let e = z; while (e > a && g(e)) e--;   // up through the foil line
-    while (e > a && !g(e)) e--;             // up through the dark gap
-    first[i] = a; last[i] = z; edge[i] = e;
-  }
-  const median = (arr, i, r = 6) => [...arr.slice(Math.max(0, i - r), i + r + 1)].sort((x, y) => x - y)[Math.min(r, i)] ;
-  const topRow = Math.round([...first].sort((x, y) => x - y)[W >> 1]) + 1;
-  const mask = Buffer.alloc(W * H);
-  for (let i = 0; i < W; i++) {
-    const z = median(last, i);
-    for (let j = topRow; j <= z; j++) mask[j * W + i] = 255;
-  }
-  const at = (deg) => Math.round((0.5 + deg / (2 * halfAngle)) * (W - 1));
-  const share = (v) => (v / H).toFixed(4);
-  console.log(`bottle-photo.webp: PHOTO_LABEL = { top: ${share(topRow)}, edgeLeft: ${share(median(edge, at(-solidAngle + 2)))}, edgeRight: ${share(median(edge, at(solidAngle - 2)))} }`);
-  const soft = await sharp(mask, { raw: { width: W, height: H, channels: 1 } }).blur(1.2).extractChannel(0).raw().toBuffer();
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const deg = Math.abs((i / (W - 1) - 0.5) * 2 * halfAngle);
-    const fade = Math.min(1, Math.max(0, (halfAngle - deg) / (halfAngle - solidAngle)));
-    px[(j * W + i) * 4 + 3] = soft[j * W + i] * fade;
-  }
-  await sharp(px, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 92, alphaQuality: 95 }).toFile(out);
-  console.log(`bottle-photo.webp: ${W} x ${H}, ${Math.round(statSync(out).size / 1024)} KB`);
-}
-
-await bakeCutouts();
-await bakeBagPhoto();
-await bakeBottlePhoto();
-await bakeStone();
-await bakeBagBump();
-await bakeWater();
-await bakePoster();
+// `npm run textures` bakes everything; `npm run textures -- bag stone` bakes only those.
+const BAKES = { cutouts: bakeCutouts, stone: bakeStone, bag: bakeBagNormal, water: bakeWater, poster: bakePoster };
+const only = process.argv.slice(2);
+for (const [name, bake] of Object.entries(BAKES)) if (!only.length || only.includes(name)) await bake();

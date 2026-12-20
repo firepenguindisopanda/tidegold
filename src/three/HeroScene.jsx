@@ -161,12 +161,13 @@ function Rig({ reduced, onReady }) {
   );
 }
 
-// Quality levels. The scene starts at medium, then steps up or down by itself to hold a smooth frame rate.
+// Quality levels. Desktops start at high and phones at medium; it then steps up or down by itself to hold
+// a smooth frame rate. Every level keeps some anti-aliasing so thin shapes (sprigs, stone edges) stay clean.
 // `pixels` is how many pixels the scene may draw: a small phone screen then gets a sharp picture for the
 // same cost as a softer one on a large monitor.
 const TIERS = {
-  high: { pixels: 3.2e6, ao: true, msaa: 4, reflect: 1024 },
-  medium: { pixels: 1.7e6, ao: false, msaa: 0, reflect: 512 },
+  high: { pixels: 4.2e6, ao: true, msaa: 4, reflect: 1024 },
+  medium: { pixels: 2.2e6, ao: false, msaa: 4, reflect: 512 },
   low: { pixels: 1.0e6, ao: false, msaa: 0, reflect: 0 },
 };
 
@@ -263,7 +264,7 @@ function Effects({ q, bloom }) {
 }
 
 export default function HeroScene({ active, reduced, onReady, onError }) {
-  const [tier, setTier] = useState(() => (TIERS[forced] ? forced : 'medium'));
+  const [tier, setTier] = useState(() => (TIERS[forced] ? forced : lowPower ? 'medium' : 'high'));
   const [settled, setSettled] = useState(false);
   const [watching, setWatching] = useState(false); // frame-rate checks start once loading hitches are over
   const q = TIERS[tier];

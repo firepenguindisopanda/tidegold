@@ -111,7 +111,7 @@ export function Background() {
           </Reveal>
           <Reveal as="article" className="note-card" data-glow>
             <h3>Not the first, and not alone.</h3>
-            <p>Caribbean Chemicals has piloted a sargassum liquid biostimulant, Spargassum makes sargassum skincare in Tobago, and UWI is building a free early-warning app. We see them as possible partners. Our difference is the connected model: acting on early warnings, paid clearing contracts, tested products and QR traceability.</p>
+            <p>Caribbean Chemicals has piloted a sargassum liquid biostimulant, Spargassum makes sargassum skincare in Tobago, and UWI is building an early-warning app. We see them as possible partners. Our difference is the connected model: acting on early warnings, paid clearing contracts, tested products and QR traceability.</p>
           </Reveal>
           <Reveal as="article" className="note-card" delay={90} data-glow>
             <h3>Tools, not hype</h3>

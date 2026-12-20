@@ -1,21 +1,24 @@
-import { useMemo, useRef } from 'react';
+import { Component, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import { assets, useBakedTextures } from './assets.js';
+import { useRockObject } from './models.js';
 import { lowPower } from '../lib/dims.js';
 import { goldAt, heroScroll, invadeAt } from '../lib/heroScroll.js';
 
 const CLEAR_WATER = new THREE.Color('#04403c');
 const MURKY_WATER = new THREE.Color('#3b3413'); // sargassum-brown, while the mats are in
 
-// Studio lighting built from light panels (no HDR download needed):
-// a warm key from the upper left as in the product photo, a teal rim, and an amber glow.
+// Studio lighting: a real photo studio (Poly Haven HDRI "studio_small_09", CC0, dimmed to suit the dark
+// stage) gives the softbox reflections; light panels on top set the mood: a warm key from the upper
+// left as in the product photo, a teal rim, and an amber glow.
+const STUDIO_HDR = `${import.meta.env.BASE_URL}hdri/studio.hdr`;
+
 export function StudioLight({ shadows = true }) {
   return (
     <>
-      <Environment resolution={256} frames={1} environmentIntensity={1.1}>
-        <color attach="background" args={['#031c1c']} />
+      <Environment resolution={512} frames={1} environmentIntensity={1.1} files={STUDIO_HDR}>
         <Lightformer form="rect" intensity={9} color="#ffdcae" position={[-6, 5, 4]} scale={[7, 6, 1]} target={[0, 1, 0]} />
         <Lightformer form="rect" intensity={3.2} color="#8fe6d6" position={[6, 3, -4]} scale={[4, 7, 1]} target={[0, 1, 0]} />
         <Lightformer form="rect" intensity={1.6} color="#fff4e0" position={[0, 8, 1]} scale={[9, 9, 1]} target={[0, 0, 0]} />
@@ -41,13 +44,28 @@ export function StudioLight({ shadows = true }) {
   );
 }
 
-export function StoneSlab(props) {
+// Code-built sandstone slab, shown if the scanned rock fails to load.
+function CodeSlab(props) {
   const { stoneColor, stoneNormal } = useBakedTextures();
   return (
     <mesh geometry={assets.slab} position={[0.15, -0.5, 0.1]} receiveShadow castShadow {...props} dispose={null}>
       <meshStandardMaterial map={stoneColor} normalMap={stoneNormal} normalScale={[1.7, 1.7]} roughness={0.95} metalness={0} />
     </mesh>
   );
+}
+
+const ScannedRock = (props) => <primitive object={useRockObject()} {...props} dispose={null} />;
+
+class RockFallback extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { console.warn('Rock model failed to load, using the code-built slab.', error); }
+  render() { return this.state.failed ? <CodeSlab {...this.props} /> : <ScannedRock {...this.props} />; }
+}
+
+// The stone the products stand on: a scanned sandstone boulder (see useRockObject).
+export function StoneSlab(props) {
+  return <RockFallback {...props} />;
 }
 
 // Dark water with slow ripples. With `reflect` set it mirrors the scene; otherwise it only reflects the lights.

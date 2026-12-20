@@ -56,7 +56,7 @@ const HARMS = [
 ];
 
 const STEPS = [
-  { name: 'Warn', text: 'Weekly satellite alerts, including UWI’s early-warning app, show when mats are approaching.', icon: <><circle cx="24" cy="24" r="6" /><path d="M14 14l-6-6M34 34l6 6M10 22l12-12 4 4-12 12zM26 34l12-12 4 4-12 12z" /></> },
+  { name: 'Warn', text: 'Weekly satellite alerts, and UWI’s early-warning app once it launches, show when mats are approaching.', icon: <><circle cx="24" cy="24" r="6" /><path d="M14 14l-6-6M34 34l6 6M10 22l12-12 4 4-12 12zM26 34l12-12 4 4-12 12z" /></> },
   { name: 'Check', text: 'Satellites can’t say exactly where it will land, so our drone flights and beach patrols check.', icon: <><rect x="18" y="20" width="12" height="8" rx="2" /><path d="M18 22H8M30 22h10M8 18v8M40 18v8M24 28v6M20 38h8" /></> },
   { name: 'Dispatch', text: 'A simple dashboard plans crew schedules and truck routes.', icon: <><circle cx="12" cy="36" r="4" /><circle cx="36" cy="12" r="4" /><path d="M16 36h10a6 6 0 000-12h-4a6 6 0 010-12h10" /></> },
   { name: 'Harvest', text: 'Local fisherfolk crews collect it fresh, before it rots on the beach.', icon: <><path d="M6 32c4-3 8-3 12 0s8 3 12 0 8-3 12 0M14 30V12M10 12h8M24 26c0-6 4-10 10-10" /><circle cx="35" cy="15" r="2" /></> },
@@ -171,9 +171,10 @@ export default function StoryStage({ opened = true, onSettled }) {
     >
       <div className="stage__view" ref={view}>
         <div className="stage__poster" aria-hidden="true">
+          {/* path-traced render of the same models (scripts/blender/render-hero.py); fades into the live scene */}
           <picture>
-            <source srcSet="./assets/tidegold-products.webp" type="image/webp" />
-            <img src="./assets/tidegold-products.jpg" alt="" width="1536" height="1024" fetchPriority="high" />
+            <source srcSet="./assets/hero-render-sm.webp 768w, ./assets/hero-render.webp 2304w" sizes="(max-aspect-ratio: 1/1) 125vw, min(61vw, 132vh)" type="image/webp" />
+            <img src="./assets/hero-render.jpg" alt="" width="1536" height="1024" fetchPriority="high" />
           </picture>
         </div>
         {show3D && (

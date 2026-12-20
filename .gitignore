@@ -1,3 +1,10 @@
 node_modules
 dist
 .vercel
+
+# Large 3D source files (only needed to rebuild the models, not to run the site)
+model-inputs/art/
+model-inputs/blender/
+model-inputs/polyhaven/
+model-inputs/renders/
+model-inputs/user/

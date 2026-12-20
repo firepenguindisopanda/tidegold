@@ -1,11 +1,10 @@
-// Turns the raw AI-generated models in model-inputs/generated into small web-ready files in public/models.
-// Run with: npm run models
+// Turns the raw models into small web-ready files in public/models.
+// Run with: npm run models   (after `npm run blender` if the Blender models changed)
 //
-// Bottle: keeps the shape, cuts off the floor plate the generator adds, sizes it so the site's own label
-//        fits around it, and colours the cap a shade darker than the body.
-// Bag:   keeps the shape only. The generated print is garbled, so the texture is dropped and the
-//        site paints its own clean artwork on at load time (see bagArtworkUVs in src/three/models.js).
-// Sprig: keeps shape and colour, cuts away the patch of stone shadow that came with it, and lays it flat.
+// Bottle: the user's sculpt, cleaned and printed by scripts/blender/build-bottle.py; textures to webp.
+// Bag: the user's sculpt, sized and unwrapped by scripts/blender/build-bag.py; only compressed here.
+// Sprig: AI-generated (model-inputs/generated). Keeps shape and colour, cuts away the patch of stone
+//        shadow that came with it, and lays it flat.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { weld, simplify, prune, meshopt, textureCompress } from '@gltf-transform/functions';
@@ -17,9 +16,8 @@ import { statSync } from 'node:fs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SRC = `${root}model-inputs/generated/`;
 const OUT = `${root}public/models/`;
+const BLENDER = `${root}model-inputs/blender/`;
 
-// Width and height must match BAG in src/lib/dims.js. Depth is the generated bag squeezed a little thinner.
-const BAG = { W: 1.8, H: 2.46, D: 0.8 };
 const PLATE_TOL = 0.015; // how far from the stone patch's plane a flat triangle still counts as patch (sprig is about 1 long)
 
 await MeshoptEncoder.ready; await MeshoptDecoder.ready; await MeshoptSimplifier.ready;
@@ -44,144 +42,58 @@ function soleMesh(doc) {
   return { prim, pos: out };
 }
 
-function bounds(pos) {
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < min[k]) min[k] = pos[i]; if (pos[i] > max[k]) max[k] = pos[i]; }
-  return { min, max, size: max.map((v, k) => v - min[k]), mid: max.map((v, k) => (v + min[k]) / 2) };
-}
-
-function dropNormals(prim) {
-  const normal = prim.getAttribute('NORMAL');
-  if (normal) { prim.setAttribute('NORMAL', null); normal.dispose(); } // recomputed in the browser
-}
-
-// Hunyuan3D stands every object on a thin floor plate. Find where the plate ends (the outline suddenly
-// shrinks to the object's own) and drop every triangle below that height.
-function cutFloorPlate(prim, pos) {
-  const b = bounds(pos), BINS = 400;
-  const lo = Array.from({ length: BINS }, () => [Infinity, Infinity]), hi = Array.from({ length: BINS }, () => [-Infinity, -Infinity]);
-  const bin = (y) => Math.min(BINS - 1, Math.floor(((y - b.min[1]) / b.size[1]) * BINS));
-  for (let i = 0; i < pos.length; i += 3) {
-    const k = bin(pos[i + 1]);
-    lo[k][0] = Math.min(lo[k][0], pos[i]); hi[k][0] = Math.max(hi[k][0], pos[i]);
-    lo[k][1] = Math.min(lo[k][1], pos[i + 2]); hi[k][1] = Math.max(hi[k][1], pos[i + 2]);
-  }
-  const area = lo.map((l, k) => Math.max(0, hi[k][0] - l[0]) * Math.max(0, hi[k][1] - l[1]));
-  const body = [...area.slice(BINS * 0.1, BINS * 0.5)].sort((p, q) => p - q)[Math.floor(BINS * 0.2)]; // typical outline of the object
-  let top = -1;
-  for (let k = 0; k < BINS * 0.1; k++) if (area[k] > body * 1.25) top = k;
-  if (top < 0) return 0;
-  const cutY = b.min[1] + ((top + 1.5) / BINS) * b.size[1];
-  const idx = prim.getIndices().getArray(), kept = [];
-  for (let t = 0; t < idx.length; t += 3) {
-    if ((pos[idx[t] * 3 + 1] + pos[idx[t + 1] * 3 + 1] + pos[idx[t + 2] * 3 + 1]) / 3 >= cutY) kept.push(idx[t], idx[t + 1], idx[t + 2]);
-  }
-  prim.getIndices().setArray(new Uint32Array(kept));
-  return cutY;
-}
-
-// Bounds of only the vertices that are still used by a triangle.
-function usedBounds(prim, pos) {
-  const used = new Set(prim.getIndices().getArray());
-  const sub = new Float32Array(used.size * 3); let n = 0;
-  for (const i of used) { sub[n++] = pos[i * 3]; sub[n++] = pos[i * 3 + 1]; sub[n++] = pos[i * 3 + 2]; }
-  return bounds(sub);
-}
-
-const srgbToLinear = (hex) => [1, 3, 5].map((o) => { const c = parseInt(hex.slice(o, o + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-
 const report = (name, doc) => {
   const prim = doc.getRoot().listMeshes()[0].listPrimitives()[0];
   const kb = Math.round(statSync(`${OUT}${name}`).size / 1024);
   console.log(`${name}: ${prim.getIndices().getCount() / 3} triangles, ${kb} KB`);
 };
 
-/* ---------- Bottle ---------- */
+/* ---------- Bottle: the sculpt, cleaned and printed in Blender ---------- */
+// scripts/blender/build-bottle.py writes it at the site's size with its own printed texture: the
+// label art stays at 4096 so the print is sharp; roughness/metal (foil) at 1024.
 {
-  const doc = await io.read(`${SRC}bottle-shape-hunyuan.glb`);
-  const { prim, pos } = soleMesh(doc);
-  cutFloorPlate(prim, pos);
-  const b = usedBounds(prim, pos);
-  const H = b.size[1];
-  // radius of the bottle at each height, measured around its own axis
-  const mids = [];
-  for (let i = 0; i < pos.length; i += 3) { const t = (pos[i + 1] - b.min[1]) / H; if (t > 0.3 && t < 0.6) mids.push([pos[i], pos[i + 2]]); }
-  const cx = mids.reduce((p, q) => p + q[0], 0) / mids.length, cz = mids.reduce((p, q) => p + q[1], 0) / mids.length;
-  const BINS = 240, rs = Array.from({ length: BINS }, () => []);
-  for (let i = 0; i < pos.length; i += 3) {
-    const t = (pos[i + 1] - b.min[1]) / H;
-    if (t >= 0 && t < 1) rs[Math.floor(t * BINS)].push(Math.hypot(pos[i] - cx, pos[i + 2] - cz));
-  }
-  // outer radius per slice (90th percentile, so inner or stray vertices do not count)
-  const prof = rs.map((r) => (r.length ? r.sort((p, q) => p - q)[Math.floor(r.length * 0.9)] : 0));
-  const R = [...prof.slice(BINS * 0.3, BINS * 0.6)].sort((p, q) => p - q)[Math.floor(BINS * 0.15)];
-  const s = 0.5 / R; // the site's label is made for a body of radius 0.5
-  let shoulder = Math.floor(BINS * 0.5); while (shoulder < BINS - 1 && prof[shoulder] > R * 0.985) shoulder++;
-  let neck = shoulder; for (let k = shoulder; k < BINS * 0.97; k++) if (prof[k] < prof[neck]) neck = k;
-  const capR = [...prof.slice(Math.floor(BINS * 0.93), Math.floor(BINS * 0.98))].sort((p, q) => p - q)[2];
-  let cap = neck; while (cap < BINS - 1 && prof[cap] < capR * 0.97) cap++;
-  const band = prof.slice(Math.floor(BINS * 0.38), shoulder - 2);
-  console.log(`bottle: height ${(H * s).toFixed(3)}, shoulder starts ${((shoulder / BINS) * H * s).toFixed(3)}, cap from ${((cap / BINS) * H * s).toFixed(3)}, `
-    + `cap radius ${(capR * s).toFixed(3)}, label zone radius ${(Math.min(...band) * s).toFixed(4)} to ${(Math.max(...band) * s).toFixed(4)}`);
-  const capY = (cap / BINS) * H * s;
-  const color = new Float32Array(pos.length);
-  const bodyC = srgbToLinear('#075049'), capC = srgbToLinear('#06433d');
-  for (let i = 0; i < pos.length; i += 3) {
-    pos[i] = (pos[i] - cx) * s; pos[i + 1] = (pos[i + 1] - b.min[1]) * s; pos[i + 2] = (pos[i + 2] - cz) * s;
-    color.set(pos[i + 1] >= capY ? capC : bodyC, i);
-  }
-  prim.getAttribute('POSITION').setArray(pos);
-  dropNormals(prim);
-  prim.setAttribute('COLOR_0', doc.createAccessor().setType('VEC3').setArray(color).setBuffer(doc.getRoot().listBuffers()[0]));
-  prim.setMaterial(null);
+  const doc = await io.read(`${BLENDER}bottle.glb`);
   await doc.transform(
     prune(),
     weld(),
-    simplify({ simplifier: MeshoptSimplifier, ratio: 0.06, error: 0.0004 }),
-    meshopt({ encoder: MeshoptEncoder, level: 'high' }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^baseColorTexture$/, resize: [4096, 4096], quality: 90 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^metallicRoughnessTexture$/, resize: [1024, 1024], quality: 90 }),
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 16 }),
   );
   await io.write(`${OUT}bottle.glb`, doc);
   report('bottle.glb', doc);
 }
 
-/* ---------- Bag ---------- */
-// Two generated bags are kept in model-inputs/generated. Change BAG_SOURCE to switch:
-//   'hunyuan': smooth, full bag with soft folds, close to the photo (default)
-//   'trellis': heavily crumpled paper
-const BAG_SOURCE = 'hunyuan';
+/* ---------- Bag: the sculpt, sized and unwrapped in Blender ---------- */
+// scripts/blender/build-bag.py writes it already at the site's size, with normals and UVs for the
+// site's bag artwork (drawn in the browser). Here it is only compressed.
 {
-  const doc = await io.read(`${SRC}${BAG_SOURCE === 'hunyuan' ? 'bag-shape-hunyuan-v2.glb' : 'bag-trellis.glb'}`);
-  const { prim, pos } = soleMesh(doc);
-  if (BAG_SOURCE === 'hunyuan') {
-    // already faces +Z: cut the floor plate, stand it on y = 0, fit it to the site's size
-    cutFloorPlate(prim, pos);
-    const b = usedBounds(prim, pos);
-    const sx = BAG.W / b.size[0], sy = BAG.H / b.size[1], sz = BAG.D / b.size[2];
-    for (let i = 0; i < pos.length; i += 3) {
-      pos[i] = (pos[i] - b.mid[0]) * sx; pos[i + 1] = (pos[i + 1] - b.min[1]) * sy; pos[i + 2] = (pos[i + 2] - b.mid[2]) * sz;
-    }
-  } else {
-    const b = bounds(pos);
-    // this generator put the bag's front on +X; turn it to face +Z, stand it on y = 0, fit it to the site's size
-    const sx = BAG.W / b.size[2], sy = BAG.H / b.size[1], sz = BAG.D / b.size[0];
-    for (let i = 0; i < pos.length; i += 3) {
-      const x = pos[i] - b.mid[0], y = pos[i + 1] - b.min[1], z = pos[i + 2] - b.mid[2];
-      pos[i] = -z * sx; pos[i + 1] = y * sy; pos[i + 2] = x * sz;
-    }
-  }
-  prim.getAttribute('POSITION').setArray(pos);
-  dropNormals(prim);
-  const uv = prim.getAttribute('TEXCOORD_0');
-  prim.setAttribute('TEXCOORD_0', null); uv?.dispose();
-  prim.setMaterial(null);
+  const doc = await io.read(`${BLENDER}bag.glb`);
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) prim.setMaterial(null);
   await doc.transform(
     prune(),
     weld(),
-    simplify({ simplifier: MeshoptSimplifier, ratio: BAG_SOURCE === 'hunyuan' ? 0.07 : 0.4, error: 0.0005 }),
-    meshopt({ encoder: MeshoptEncoder, level: 'high' }),
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 14 }),
   );
   await io.write(`${OUT}bag.glb`, doc);
   report('bag.glb', doc);
+}
+
+/* ---------- Rock: Poly Haven scan, shaped in Blender ---------- */
+// scripts/blender/build-rock.py writes it with its 4K scanned textures. Colour and surface detail are
+// kept at 2048, the AO/roughness map at 1024.
+{
+  const doc = await io.read(`${BLENDER}rock.glb`);
+  await doc.transform(
+    prune(),
+    weld(),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.35, error: 0.0004 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(baseColorTexture|normalTexture)$/, resize: [2048, 2048], quality: 86 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(metallicRoughnessTexture|occlusionTexture)$/, resize: [1024, 1024], quality: 86 }),
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 14 }),
+  );
+  await io.write(`${OUT}rock.glb`, doc);
+  report('rock.glb', doc);
 }
 
 /* ---------- Sprig ---------- */
@@ -291,8 +203,8 @@ const BAG_SOURCE = 'hunyuan';
   await doc.transform(
     prune(),
     weld(),
-    simplify({ simplifier: MeshoptSimplifier, ratio: 0.12, error: 0.004 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: 0.001 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 88 }),
     meshopt({ encoder: MeshoptEncoder, level: 'high' }),
   );
   await io.write(`${OUT}sprig.glb`, doc);
