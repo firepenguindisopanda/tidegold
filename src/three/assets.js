@@ -29,24 +29,36 @@ export const assets = {
 // which froze the page). They start downloading as soon as this module loads.
 const BAKED = {
   bagNormal: ['bag-normal.webp', { wrapS: true }],
-  stoneColor: [lowPower ? 'stone-color-sm.webp' : 'stone-color.webp', { srgb: true }],
-  stoneNormal: ['stone-normal.webp', { repeat: [3, 3] }],
   waterNormal: ['water-normal.webp', { repeat: [10, 10] }],
 };
-const baked = {};
-let bakedState = 'pending', bakedError = null;
-const bakedLoading = Promise.all(Object.entries(BAKED).map(async ([key, [file, o]]) => {
+// Only for the code-built slab, so only downloaded if the scanned rock fails to load.
+const BAKED_STONE = {
+  stoneColor: [lowPower ? 'stone-color-sm.webp' : 'stone-color.webp', { srgb: true }],
+  stoneNormal: ['stone-normal.webp', { repeat: [3, 3] }],
+};
+const loadBaked = (files, into) => Promise.all(Object.entries(files).map(async ([key, [file, o]]) => {
   const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${file}`);
   t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 8;
   if (o.wrapS || o.repeat) t.wrapS = THREE.RepeatWrapping;
   if (o.repeat) { t.wrapT = THREE.RepeatWrapping; t.repeat.set(o.repeat[0], o.repeat[1]); }
-  baked[key] = t;
-})).then(() => { bakedState = 'ready'; }, (e) => { bakedState = 'failed'; bakedError = e; });
+  into[key] = t;
+}));
 
-// Call inside a 3D component: it waits (React Suspense) until the baked textures have arrived.
-export function useBakedTextures() {
-  if (bakedState === 'pending') throw bakedLoading;
-  if (bakedState === 'failed') throw bakedError;
-  return baked;
+// Returns a hook to call inside a 3D component: it waits (React Suspense) until the textures have arrived.
+function suspending(files) {
+  const out = {};
+  let state = 'pending', error = null, loading = null;
+  const start = () => { loading ??= loadBaked(files, out).then(() => { state = 'ready'; }, (e) => { state = 'failed'; error = e; }); };
+  const read = () => {
+    start();
+    if (state === 'pending') throw loading;
+    if (state === 'failed') throw error;
+    return out;
+  };
+  return { start, read };
 }
+const main = suspending(BAKED);
+main.start();
+export const useBakedTextures = main.read;
+export const useStoneTextures = suspending(BAKED_STONE).read;

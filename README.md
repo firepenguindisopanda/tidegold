@@ -62,7 +62,22 @@ The sandstone, the paper crumple and the water ripples used to be computed in th
 
 ## How the 3D holds its frame rate
 
-The hero starts at medium quality and, once loading has settled, measures the frame rate. It steps up to high (ambient occlusion, sharper reflections) on a fast graphics card, or down to low (no mirrored water, lower resolution) on a slow one. Phones never go above medium. Each level has a pixel budget, so a small phone screen is drawn sharp for the same cost as a softer picture on a large monitor. Add `?quality=high`, `?quality=medium` or `?quality=low` to the address to force a level. Both 3D scenes pause when scrolled off screen. The product viewer is built in a quiet moment after the hero has loaded, so scrolling down to it does not stall.
+The hero starts at medium quality and, once loading has settled, measures the frame rate. It steps up to high (ambient occlusion, sharper reflections) on a fast graphics card, or down to low (no mirrored water, lower resolution) on a slow one. Phones and graphics built into the processor never go above medium. Each level has a pixel budget, so a small phone screen is drawn sharp for the same cost as a softer picture on a large monitor. Add `?quality=high`, `?quality=medium` or `?quality=low` to the address to force a level. Both 3D scenes pause when scrolled off screen. The product viewer is built in a quiet moment after the hero has loaded, so scrolling down to it does not stall.
+
+Measured on a laptop with integrated AMD graphics (December 2026), before and after the speed pass:
+
+| | Before | After |
+|---|---|---|
+| First visit, download | 8.2 MB | 4.1 MB |
+| First visit, 3D ready (simulated Fast 4G) | 10.0 s | 5.4 s |
+| Frames a second, 2 to 4 seconds after the curtain lifts | 20 to 29 | 29 to 54 |
+
+What was tried, so it is not repeated:
+
+- Kept: lighter models and textures, a smaller studio HDR downloaded alongside the models, a light sprig (`sprig-far.glb`) for the drifting mats, stone textures only downloaded if the rock fails, starting at medium.
+- Not kept, no measurable gain: freezing the shadows, 2x instead of 4x edge smoothing at medium.
+- Not kept, did not help: a higher frame rate needed before stepping up (integrated graphics still bounced to high and back).
+- Most of the cost per frame at high is ambient occlusion (about 10 ms), then edge smoothing (about 6 ms). Triangle count hardly matters.
 
 The hero records timing marks (`tg:fonts-ready`, `tg:canvas-created`, `tg:frame-1`, `tg:hero-ready`) that show up in the browser's Performance panel.
 

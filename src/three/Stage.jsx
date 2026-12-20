@@ -1,8 +1,8 @@
 import { Component, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei';
+import { Environment, Lightformer, MeshReflectorMaterial, useEnvironment } from '@react-three/drei';
 import * as THREE from 'three';
-import { assets, useBakedTextures } from './assets.js';
+import { assets, useBakedTextures, useStoneTextures } from './assets.js';
 import { useRockObject } from './models.js';
 import { lowPower } from '../lib/dims.js';
 import { goldAt, heroScroll, invadeAt } from '../lib/heroScroll.js';
@@ -13,7 +13,8 @@ const MURKY_WATER = new THREE.Color('#3b3413'); // sargassum-brown, while the ma
 // Studio lighting: a real photo studio (Poly Haven HDRI "studio_small_09", CC0, dimmed to suit the dark
 // stage) gives the softbox reflections; light panels on top set the mood: a warm key from the upper
 // left as in the product photo, a teal rim, and an amber glow.
-const STUDIO_HDR = `${import.meta.env.BASE_URL}hdri/studio.hdr`;
+const STUDIO_HDR = `${import.meta.env.BASE_URL}hdri/studio.hdr`; // 512 x 256: the scene only ever sees it blurred
+useEnvironment.preload({ files: STUDIO_HDR }); // download it alongside the models, not after them
 
 export function StudioLight({ shadows = true }) {
   return (
@@ -46,7 +47,7 @@ export function StudioLight({ shadows = true }) {
 
 // Code-built sandstone slab, shown if the scanned rock fails to load.
 function CodeSlab(props) {
-  const { stoneColor, stoneNormal } = useBakedTextures();
+  const { stoneColor, stoneNormal } = useStoneTextures();
   return (
     <mesh geometry={assets.slab} position={[0.15, -0.5, 0.1]} receiveShadow castShadow {...props} dispose={null}>
       <meshStandardMaterial map={stoneColor} normalMap={stoneNormal} normalScale={[1.7, 1.7]} roughness={0.95} metalness={0} />

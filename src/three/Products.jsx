@@ -97,13 +97,13 @@ function CodeSprig({ seed }) {
     </group>
   );
 }
-const GeneratedSprig = () => <primitive object={useSprigObject()} dispose={null} />;
+const GeneratedSprig = ({ far }) => <primitive object={useSprigObject(far)} dispose={null} />;
 
-export function Sprig({ seed = 1000, ...props }) {
+export function Sprig({ seed = 1000, far = false, ...props }) {
   return (
     <group {...props}>
       <ModelFallback fallback={<CodeSprig seed={seed} />}>
-        <GeneratedSprig />
+        <GeneratedSprig far={far} />
       </ModelFallback>
     </group>
   );

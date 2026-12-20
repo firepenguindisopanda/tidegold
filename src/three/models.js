@@ -8,6 +8,7 @@ import * as THREE from 'three';
 const url = (name) => `${import.meta.env.BASE_URL}models/${name}.glb`;
 const BAG_URL = url('bag');
 const SPRIG_URL = url('sprig');
+const SPRIG_FAR_URL = url('sprig-far');
 const BOTTLE_URL = url('bottle');
 const ROCK_URL = url('rock');
 const load = (u) => useGLTF(u, false, true); // no Draco (it would need a CDN); the Meshopt decoder is bundled
@@ -15,6 +16,7 @@ const load = (u) => useGLTF(u, false, true); // no Draco (it would need a CDN); 
 // start the downloads as soon as the 3D code arrives
 useGLTF.preload(BAG_URL, false, true);
 useGLTF.preload(SPRIG_URL, false, true);
+useGLTF.preload(SPRIG_FAR_URL, false, true);
 useGLTF.preload(BOTTLE_URL, false, true);
 useGLTF.preload(ROCK_URL, false, true);
 
@@ -77,8 +79,9 @@ export function useBagGeometry() {
 }
 
 // Generated sargassum sprig: lies flat on y = 0, one unit long along X. Each caller gets its own copy.
-export function useSprigObject() {
-  const { scene } = load(SPRIG_URL);
+// `far` picks the light version (about a seventh of the triangles) used for the mats out on the water.
+export function useSprigObject(far = false) {
+  const { scene } = load(far ? SPRIG_FAR_URL : SPRIG_URL);
   return useMemo(() => {
     const copy = scene.clone();
     copy.traverse((o) => {

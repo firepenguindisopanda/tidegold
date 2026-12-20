@@ -161,7 +161,7 @@ function Rig({ reduced, onReady }) {
   );
 }
 
-// Quality levels. Desktops start at high and phones at medium; it then steps up or down by itself to hold
+// Quality levels. Every device starts at medium; it then steps up (not on phones) or down by itself to hold
 // a smooth frame rate. Every level keeps some anti-aliasing so thin shapes (sprigs, stone edges) stay clean.
 // `pixels` is how many pixels the scene may draw: a small phone screen then gets a sharp picture for the
 // same cost as a softer one on a large monitor.
@@ -181,6 +181,13 @@ function useScreenArea() {
   return area;
 }
 const ORDER = ['high', 'medium', 'low'];
+
+// Graphics built into the processor, e.g. "AMD Radeon(TM) Graphics" or "Intel(R) UHD Graphics 620" (not Intel Arc cards)
+function integratedGraphics(gl) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  return /radeon(\(tm\))? graphics|radeon(\(tm\))? vega \d+ graphics|intel.*\b(u?hd|iris)\b/i.test(name);
+}
 const forced = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('quality') : null;
 
 // Sargassum mats that drift in from open water while the story shows the problem, then drift away again
@@ -209,7 +216,7 @@ function Invasion({ count }) {
   });
   return (
     <group ref={group} visible={false}>
-      {mats.map((m, i) => <Sprig key={i} seed={1500 + i * 37} scale={m.size} />)}
+      {mats.map((m, i) => <Sprig key={i} far seed={1500 + i * 37} scale={m.size} />)}
     </group>
   );
 }
@@ -264,7 +271,7 @@ function Effects({ q, bloom }) {
 }
 
 export default function HeroScene({ active, reduced, onReady, onError }) {
-  const [tier, setTier] = useState(() => (TIERS[forced] ? forced : lowPower ? 'medium' : 'high'));
+  const [tier, setTier] = useState(() => (TIERS[forced] ? forced : 'medium'));
   const [settled, setSettled] = useState(false);
   const [watching, setWatching] = useState(false); // frame-rate checks start once loading hitches are over
   const q = TIERS[tier];
@@ -276,7 +283,8 @@ export default function HeroScene({ active, reduced, onReady, onError }) {
     onReady?.();
     ready.current = setTimeout(() => setWatching(true), 2500);
   };
-  // `ceiling` is the best level allowed (an index into ORDER). Phones never go above medium, and a level
+  // `ceiling` is the best level allowed (an index into ORDER). Phones and integrated graphics never go above
+  // medium (they can touch 60 there, then drop to 30 on high), and a level
   // that turned out too slow is never tried again, so the scene cannot bounce between two levels.
   const ceiling = useRef(lowPower ? 1 : 0);
   const stepUp = () => setTier((t) => ORDER[Math.max(ORDER.indexOf(t) - 1, ceiling.current)]);
@@ -295,6 +303,7 @@ export default function HeroScene({ active, reduced, onReady, onError }) {
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       fallback={null}
       onCreated={({ gl, scene }) => {
+        if (integratedGraphics(gl.getContext())) ceiling.current = Math.max(ceiling.current, 1);
         performance.mark('tg:canvas-created'); // marks show up in the browser's Performance panel
         scene.background = assets.backdrop;
         gl.domElement.addEventListener('webglcontextlost', () => onError?.(), { once: true });
@@ -319,8 +328,8 @@ export default function HeroScene({ active, reduced, onReady, onError }) {
       {watching && tier === 'low' && !forced && !reduced && <SlowGuard />}
       {/* sprigs lie flat: one on the stone as in the product photo, two adrift on the water */}
       <Sprig seed={1000} position={[1.45, 0, 1.0]} rotation={[0, 0.25, 0]} scale={1.3} />
-      <Sprig seed={1231} position={[4.6, -0.74, -2.4]} rotation={[0, 2.2, 0]} scale={1.7} />
-      <Sprig seed={1385} position={[-6.6, -0.74, -5.2]} rotation={[0, -0.8, 0]} scale={1.5} />
+      <Sprig far seed={1231} position={[4.6, -0.74, -2.4]} rotation={[0, 2.2, 0]} scale={1.7} />
+      <Sprig far seed={1385} position={[-6.6, -0.74, -5.2]} rotation={[0, -0.8, 0]} scale={1.5} />
       <Water animate={!reduced} reflect={q.reflect} />
       <Motes animate={!reduced} count={lowPower ? 160 : 320} />
       <Effects q={q} bloom={bloom} />

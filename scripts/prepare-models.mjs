@@ -7,7 +7,7 @@
 //        shadow that came with it, and lays it flat.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { weld, simplify, prune, meshopt, textureCompress } from '@gltf-transform/functions';
+import { cloneDocument, weld, simplify, prune, meshopt, textureCompress } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { statSync } from 'node:fs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SRC = `${root}model-inputs/generated/`;
 const OUT = `${root}public/models/`;
-const BLENDER = `${root}model-inputs/blender/`;
+const BLENDER = process.env.BLENDER_OUT || `${root}model-inputs/blender/`;
 
 const PLATE_TOL = 0.015; // how far from the stone patch's plane a flat triangle still counts as patch (sprig is about 1 long)
 
@@ -56,6 +56,7 @@ const report = (name, doc) => {
   await doc.transform(
     prune(),
     weld(),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.25, error: 0.0005 }),
     textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^baseColorTexture$/, resize: [4096, 4096], quality: 90 }),
     textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^metallicRoughnessTexture$/, resize: [1024, 1024], quality: 90 }),
     meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 16 }),
@@ -73,6 +74,7 @@ const report = (name, doc) => {
   await doc.transform(
     prune(),
     weld(),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.25, error: 0.0005 }),
     meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 14 }),
   );
   await io.write(`${OUT}bag.glb`, doc);
@@ -87,9 +89,9 @@ const report = (name, doc) => {
   await doc.transform(
     prune(),
     weld(),
-    simplify({ simplifier: MeshoptSimplifier, ratio: 0.35, error: 0.0004 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(baseColorTexture|normalTexture)$/, resize: [2048, 2048], quality: 86 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(metallicRoughnessTexture|occlusionTexture)$/, resize: [1024, 1024], quality: 86 }),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.12, error: 0.002 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(baseColorTexture|normalTexture)$/, resize: [2048, 2048], quality: 68 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(metallicRoughnessTexture|occlusionTexture)$/, resize: [1024, 1024], quality: 70 }),
     meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeNormal: 10, quantizeTexcoord: 14 }),
   );
   await io.write(`${OUT}rock.glb`, doc);
@@ -200,15 +202,54 @@ const report = (name, doc) => {
   const mr = mat.getMetallicRoughnessTexture();
   mat.setMetallicRoughnessTexture(null).setMetallicFactor(0.2).setRoughnessFactor(0.5).setDoubleSided(true);
   mr?.dispose();
+  await doc.transform(prune(), weld());
+  await writeFarSprig(cloneDocument(doc), { data, info });
   await doc.transform(
-    prune(),
-    weld(),
-    simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: 0.001 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 88 }),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.25, error: 0.0015 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }),
     meshopt({ encoder: MeshoptEncoder, level: 'high' }),
   );
   await io.write(`${OUT}sprig.glb`, doc);
   report('sprig.glb', doc);
+}
+
+// `sprig-far`: a light copy for the mats drifting on the water (up to 14 at once). Texture seams stop the
+// simplifier, so the colour moves from the texture onto the vertices and the seams are closed first.
+async function writeFarSprig(doc, { data, info }) {
+  const prim = doc.getRoot().listMeshes()[0].listPrimitives()[0];
+  const pos = prim.getAttribute('POSITION').getArray(), uv = prim.getAttribute('TEXCOORD_0').getArray();
+  const linear = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const ids = new Map(), P = [], col = [], hits = [];
+  const remap = new Uint32Array(pos.length / 3);
+  for (let i = 0; i < remap.length; i++) {
+    const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], key = p.map((x) => Math.round(x * 1e5)).join();
+    if (!ids.has(key)) { ids.set(key, ids.size); P.push(...p); col.push(0, 0, 0); hits.push(0); }
+    const id = remap[i] = ids.get(key); hits[id]++;
+    const px = Math.min(info.width - 1, Math.max(0, Math.floor(uv[i * 2] * info.width)));
+    const py = Math.min(info.height - 1, Math.max(0, Math.floor(uv[i * 2 + 1] * info.height)));
+    for (let k = 0; k < 3; k++) col[id * 3 + k] += linear(data[(py * info.width + px) * 3 + k]);
+  }
+  const buffer = doc.getRoot().listBuffers()[0];
+  const attr = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+  prim.setIndices(attr('SCALAR', Uint32Array.from(prim.getIndices().getArray(), (i) => remap[i])));
+  prim.setAttribute('POSITION', attr('VEC3', new Float32Array(P)));
+  prim.setAttribute('COLOR_0', attr('VEC3', Float32Array.from(col, (c, i) => c / hits[Math.floor(i / 3)])));
+  prim.setAttribute('TEXCOORD_0', null).setAttribute('NORMAL', null);
+  prim.getMaterial().setBaseColorTexture(null);
+  await doc.transform(prune(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.07, error: 0.02 }));
+
+  const q = prim.getAttribute('POSITION').getArray(), idx = prim.getIndices().getArray(), n = new Float32Array(q.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3];
+    const e = [0, 1, 2].map((k) => q[b + k] - q[a + k]), f = [0, 1, 2].map((k) => q[c + k] - q[a + k]);
+    const m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    for (const v of [a, b, c]) for (let k = 0; k < 3; k++) n[v + k] += m[k];
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+  prim.setAttribute('NORMAL', attr('VEC3', n));
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  await io.write(`${OUT}sprig-far.glb`, doc);
+  report('sprig-far.glb', doc);
 }
 
 // Eigenvectors of a symmetric 3x3 matrix by Jacobi rotation, sorted by eigenvalue, largest first.
